@@ -112,6 +112,23 @@ export const RANK_LABELS: Record<number, string> = {
   1: '冠軍',
 };
 
+export type PkKick = {
+  id: string;
+  match_id: string;
+  kick_order: number;
+  side: 'our' | 'opp';
+  player_id: string | null;
+  scored: boolean;
+};
+
+export type MatchVideo = {
+  id: string;
+  match_id: string;
+  url: string;
+  title: string;
+  created_at?: string;
+};
+
 export type Match = {
   id: string;
   match_date: string;
@@ -125,6 +142,7 @@ export type Match = {
   team_id: string;
   pk_our: number | null;
   pk_opp: number | null;
+  pk_goalkeeper_id: string | null;
   notes: string;
   kit: KitChoice | null;
   weather: WeatherChoice | null;
@@ -143,6 +161,8 @@ export type MatchPerformance = {
 
 export type MatchWithPerformances = Match & {
   performances: (MatchPerformance & { player: Player })[];
+  pk_kicks: PkKick[];
+  videos: MatchVideo[];
 };
 
 export type MatchResult = 'win' | 'loss' | 'draw';

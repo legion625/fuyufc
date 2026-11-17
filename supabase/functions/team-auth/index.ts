@@ -15,6 +15,18 @@ type Perf = {
   assists: number;
 };
 
+type PkKickRow = {
+  kick_order: number;
+  side: string;
+  player_id: string | null;
+  scored: boolean;
+};
+
+type VideoRow = {
+  url: string;
+  title: string;
+};
+
 type TournamentAtt = {
   player_id: string;
   attended: boolean;
@@ -42,9 +54,16 @@ type Body = {
   opponent?: string;
   ourScore?: number;
   oppScore?: number;
+  pkOur?: number | null;
+  pkOpp?: number | null;
+  pkGoalkeeperId?: string | null;
   stage?: number;
   notes?: string;
+  kit?: string | null;
+  weather?: string | null;
   performances?: Perf[];
+  pkKicks?: PkKickRow[];
+  videos?: VideoRow[];
   tournamentName?: string;
   type?: string;
   startDate?: string;
@@ -79,7 +98,6 @@ Deno.serve(async (req: Request) => {
         .from("matches").select("team_id, tournament_id")
         .eq("id", matchId).maybeSingle();
       if (mErr || !match) return json({ ok: false, error: "找不到比賽" }, 404);
-      // check tournament frozen
       if (match.tournament_id) {
         const { data: t } = await supabase
           .from("tournaments").select("frozen").eq("id", match.tournament_id).maybeSingle();
@@ -89,6 +107,7 @@ Deno.serve(async (req: Request) => {
         p_team: match.team_id, p_password: password,
       });
       if (vErr || !valid) return json({ ok: false, error: "密碼錯誤" }, 403);
+      // pk_kicks cascade-delete via FK, no explicit step needed
       const { error: dErr } = await supabase.from("matches").delete().eq("id", matchId);
       if (dErr) return json({ ok: false, error: "刪除失敗：" + dErr.message }, 500);
       return json({ ok: true });
@@ -96,7 +115,12 @@ Deno.serve(async (req: Request) => {
 
     // --- update match (NO password — open editing) ---
     if (body.action === "update-match") {
-      const { matchId, matchDate, opponent, ourScore, oppScore, pkOur, pkOpp, stage, notes, kit, weather, performances } = body;
+      const {
+        matchId, matchDate, opponent, ourScore, oppScore,
+        pkOur, pkOpp, pkGoalkeeperId,
+        stage, notes, kit, weather,
+        performances, pkKicks, videos,
+      } = body;
       if (!matchId) return json({ ok: false, error: "缺少 matchId" }, 400);
       const { data: match, error: mErr } = await supabase
         .from("matches").select("tournament_id").eq("id", matchId).maybeSingle();
@@ -113,6 +137,7 @@ Deno.serve(async (req: Request) => {
       if (oppScore !== undefined) update.opp_score = oppScore;
       if (pkOur !== undefined) update.pk_our = pkOur;
       if (pkOpp !== undefined) update.pk_opp = pkOpp;
+      if (pkGoalkeeperId !== undefined) update.pk_goalkeeper_id = pkGoalkeeperId;
       if (stage !== undefined) update.stage = stage;
       if (kit !== undefined) update.kit = kit;
       if (weather !== undefined) update.weather = weather;
@@ -136,6 +161,39 @@ Deno.serve(async (req: Request) => {
           if (pErr) return json({ ok: false, error: "寫入表現失敗：" + pErr.message }, 500);
         }
       }
+
+      if (pkKicks !== undefined) {
+        const { error: dErr } = await supabase
+          .from("pk_kicks").delete().eq("match_id", matchId);
+        if (dErr) return json({ ok: false, error: "清除舊 PK 記錄失敗：" + dErr.message }, 500);
+        if (pkKicks.length > 0) {
+          const rows = pkKicks.map((k) => ({
+            match_id: matchId,
+            kick_order: k.kick_order,
+            side: k.side,
+            player_id: k.player_id,
+            scored: k.scored,
+          }));
+          const { error: kErr } = await supabase.from("pk_kicks").insert(rows);
+          if (kErr) return json({ ok: false, error: "寫入 PK 踢球記錄失敗：" + kErr.message }, 500);
+        }
+      }
+
+      if (videos !== undefined) {
+        const { error: dErr } = await supabase
+          .from("match_videos").delete().eq("match_id", matchId);
+        if (dErr) return json({ ok: false, error: "清除舊影片連結失敗：" + dErr.message }, 500);
+        if (videos.length > 0) {
+          const rows = videos.map((v) => ({
+            match_id: matchId,
+            url: v.url,
+            title: v.title,
+          }));
+          const { error: vErr } = await supabase.from("match_videos").insert(rows);
+          if (vErr) return json({ ok: false, error: "寫入影片連結失敗：" + vErr.message }, 500);
+        }
+      }
+
       return json({ ok: true });
     }
 
@@ -219,9 +277,6 @@ Deno.serve(async (req: Request) => {
         .from("matches").update({ team_id: teamId }).eq("tournament_id", tournamentId);
       if (mErr) return json({ ok: false, error: "更新比賽紀錄失敗：" + mErr.message }, 500);
 
-      // Clean up attendance records for players who:
-      //  - did not attend (attended = false), AND
-      //  - have no membership (active or inactive) with the new team
       const { data: newTeamMems } = await supabase
         .from("player_team_memberships")
         .select("player_id")

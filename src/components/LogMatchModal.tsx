@@ -1,10 +1,14 @@
 import { useState } from 'react';
-import { Check, Loader2, Minus, Plus, X, Footprints } from 'lucide-react';
+import { Check, Loader2, Minus, Plus, X, Footprints, ChevronDown } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Player, Tournament, Team, KitChoice, WeatherChoice } from '@/lib/types';
 import { STAGES as STAGE_LIST, stageLabel, KIT_LABELS, WEATHER_LABELS, COMPETITION_TYPE_LABELS } from '@/lib/types';
 import { Sun, Cloud, CloudRain, CloudDrizzle } from 'lucide-react';
 import { PlayerName } from '@/components/PlayerName';
+import { PkKicksEditor, pkKickDraftsToRows, computePkScoreFromDrafts } from '@/components/PkKicksEditor';
+import type { PkKickDraft } from '@/components/PkKicksEditor';
+import { VideoLinksEditor } from '@/components/VideoLinksEditor';
+import type { VideoDraft } from '@/components/VideoLinksEditor';
 
 type Perf = {
   playerId: string;
@@ -40,6 +44,10 @@ export function LogMatchModal({
   const [oppScore, setOppScore] = useState(0);
   const [pkOur, setPkOur] = useState<number | null>(null);
   const [pkOpp, setPkOpp] = useState<number | null>(null);
+  const [showPkDetail, setShowPkDetail] = useState(false);
+  const [pkKicks, setPkKicks] = useState<PkKickDraft[]>([]);
+  const [pkGoalkeeperPlayerId, setPkGoalkeeperPlayerId] = useState<string | null>(null);
+  const [videos, setVideos] = useState<VideoDraft[]>([]);
   const [notes, setNotes] = useState('');
   const [kit, setKit] = useState<KitChoice>('home');
   const [weather, setWeather] = useState<WeatherChoice | null>(null);
@@ -119,6 +127,11 @@ export function LogMatchModal({
     setSaving(true);
 
     try {
+      const isPk = ourScore === oppScore;
+      const computedPk = isPk && showPkDetail ? computePkScoreFromDrafts(pkKicks) : null;
+      const finalPkOur = isPk ? (computedPk?.our ?? pkOur) : null;
+      const finalPkOpp = isPk ? (computedPk?.opp ?? pkOpp) : null;
+
       const { data: match, error } = await supabase
         .from('matches')
         .insert({
@@ -130,8 +143,9 @@ export function LogMatchModal({
           opponent: opponent.trim(),
           our_score: ourScore,
           opp_score: oppScore,
-          pk_our: ourScore === oppScore ? pkOur : null,
-          pk_opp: ourScore === oppScore ? pkOpp : null,
+          pk_our: finalPkOur,
+          pk_opp: finalPkOpp,
+          pk_goalkeeper_id: isPk && pkGoalkeeperPlayerId ? pkGoalkeeperPlayerId : null,
           notes: notes.trim(),
           kit,
           weather,
@@ -166,6 +180,34 @@ export function LogMatchModal({
           setSaving(false);
           setMsg({ ok: false, text: '球員表現儲存失敗：' + pErr.message });
           return;
+        }
+      }
+
+      if (isPk && showPkDetail && pkKicks.length > 0) {
+        const kickRows = pkKickDraftsToRows(match.id, pkKicks);
+        if (kickRows.length > 0) {
+          const { error: kErr } = await supabase.from('pk_kicks').insert(kickRows);
+          if (kErr) {
+            setSaving(false);
+            setMsg({ ok: false, text: 'PK 踢球記錄儲存失敗：' + kErr.message });
+            return;
+          }
+        }
+      }
+
+      if (videos.length > 0) {
+        const videoRows = videos.filter((v) => v.url.trim()).map((v) => ({
+          match_id: match.id,
+          url: v.url.trim(),
+          title: v.title.trim() || '影片',
+        }));
+        if (videoRows.length > 0) {
+          const { error: vErr } = await supabase.from('match_videos').insert(videoRows);
+          if (vErr) {
+            setSaving(false);
+            setMsg({ ok: false, text: '影片連結儲存失敗：' + vErr.message });
+            return;
+          }
         }
       }
 
@@ -335,6 +377,30 @@ export function LogMatchModal({
                   {pkOur != null && pkOpp != null && pkOur === pkOpp && (
                     <p className="text-amber-400/70 text-[11px] mt-1.5 text-center">PK 比數相同請重新輸入，PK 必須分出勝負</p>
                   )}
+
+                  {/* PK Detail toggle */}
+                  <button
+                    onClick={() => setShowPkDetail((v) => !v)}
+                    className="mt-3 w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-700/60 text-slate-400 text-xs font-medium hover:border-slate-600 transition-colors"
+                  >
+                    <span>逐輪詳細記錄（可選）</span>
+                    <ChevronDown
+                      size={14}
+                      className={`transition-transform ${showPkDetail ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {showPkDetail && (
+                    <div className="mt-2 p-3 rounded-xl bg-slate-900/40 border border-slate-700/40">
+                      <PkKicksEditor
+                        kicks={pkKicks}
+                        goalkeeperPlayerId={pkGoalkeeperPlayerId}
+                        eligiblePlayers={eligiblePlayers}
+                        onKicksChange={setPkKicks}
+                        onGoalkeeperChange={setPkGoalkeeperPlayerId}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -397,6 +463,10 @@ export function LogMatchModal({
                 rows={3}
                 className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-3 text-white placeholder:text-slate-500 text-sm focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 resize-none"
               />
+            </div>
+            <div>
+              <label className="block text-slate-400 text-xs mb-1.5 font-medium">影片連結</label>
+              <VideoLinksEditor videos={videos} onChange={setVideos} />
             </div>
           </div>
 

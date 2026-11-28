@@ -12,6 +12,18 @@ type Perf = {
   assists: number;
 };
 
+type PkKickRow = {
+  kick_order: number;
+  side: string;
+  player_id: string | null;
+  scored: boolean;
+};
+
+type VideoRow = {
+  url: string;
+  title: string;
+};
+
 type TournamentAtt = {
   player_id: string;
   attended: boolean;
@@ -43,11 +55,14 @@ export async function updateMatch(
     oppScore?: number;
     pkOur?: number | null;
     pkOpp?: number | null;
+    pkGoalkeeperId?: string | null;
     stage?: number;
     kit?: string | null;
     weather?: string | null;
     notes?: string;
     performances?: Perf[];
+    pkKicks?: PkKickRow[];
+    videos?: VideoRow[];
   }
 ) {
   return post({ action: 'update-match', matchId, ...fields });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import type { MatchWithPerformances, MatchPerformance, Player } from '@/lib/types';
+import type { MatchWithPerformances, MatchPerformance, Player, PkKick, MatchVideo } from '@/lib/types';
 
 type RawRow = {
   id: string;
@@ -15,11 +15,14 @@ type RawRow = {
   team_id: string;
   pk_our: number | null;
   pk_opp: number | null;
+  pk_goalkeeper_id: string | null;
   notes: string;
   kit: string | null;
   weather: string | null;
   created_at?: string;
   match_performances: (MatchPerformance & { player: Player })[];
+  pk_kicks: PkKick[];
+  match_videos: MatchVideo[];
 };
 
 export function useMatches(teamIds: string[]) {
@@ -40,7 +43,7 @@ export function useMatches(teamIds: string[]) {
     const { data, error } = await supabase
       .from('matches')
       .select(
-        'id, match_date, tournament, tournament_id, stage, location, opponent, our_score, opp_score, team_id, pk_our, pk_opp, notes, kit, weather, created_at, match_performances(id, match_id, player_id, attended, played, goals, assists, player:players(id, name, jersey_name, jersey_number))'
+        'id, match_date, tournament, tournament_id, stage, location, opponent, our_score, opp_score, team_id, pk_our, pk_opp, pk_goalkeeper_id, notes, kit, weather, created_at, match_performances(id, match_id, player_id, attended, played, goals, assists, player:players(id, name, jersey_name, jersey_number)), pk_kicks(id, match_id, kick_order, side, player_id, scored), match_videos(id, match_id, url, title, created_at)'
       )
       .in('team_id', teamIds)
       .order('match_date', { ascending: false })
@@ -66,6 +69,7 @@ export function useMatches(teamIds: string[]) {
       team_id: r.team_id,
       pk_our: r.pk_our,
       pk_opp: r.pk_opp,
+      pk_goalkeeper_id: r.pk_goalkeeper_id,
       notes: r.notes,
       kit: r.kit as MatchWithPerformances['kit'],
       weather: r.weather as MatchWithPerformances['weather'],
@@ -80,6 +84,8 @@ export function useMatches(teamIds: string[]) {
         assists: p.assists,
         player: p.player,
       })),
+      pk_kicks: (r.pk_kicks ?? []) as PkKick[],
+      videos: (r.match_videos ?? []) as MatchVideo[],
     }));
 
     setMatches(mapped);

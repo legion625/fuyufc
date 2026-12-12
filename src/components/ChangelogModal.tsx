@@ -3,14 +3,11 @@ import { X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
-import changelog from '../../CHANGELOG.md?raw';
-
-function stripHtmlComments(md: string): string {
-  return md.replace(/<!--[\s\S]*?-->/g, '');
-}
+// 內容已在建置時過濾（見 vite.config.ts）：部署、技術段落與 HTML 註解不會出現在這裡
+import releaseNote from '../../release-note.md?raw';
 
 export function ChangelogModal({ onClose }: { onClose: () => void }) {
-  const [content] = useState<string>(() => stripHtmlComments(changelog));
+  const [content] = useState<string>(releaseNote);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

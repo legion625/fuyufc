@@ -18,17 +18,24 @@ npm run dev        # 本機開發，http://localhost:5173
 npm run build      # 正式建置（輸出到 dist/）
 npm run lint       # ESLint
 npm run typecheck  # TypeScript 型別檢查
+npm run db:export -- -Env default   # 匯出開發區資料庫結構到 deployment/db/create_stmt.sql
+npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發區
 ```
 
 改完程式後，至少跑一次 `npm run typecheck` 和 `npm run build` 確認沒有錯誤。
 
-## ⚠️ 本機連的是正式資料庫
+## 環境與設定檔（概念同 hms 的 deployment/）
 
-`.env` 裡的 `VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY` 指向**正式**的 Supabase 專案，家長們用的就是同一份資料。
+| 環境 | Supabase 專案 | Project ID | 設定檔 |
+|---|---|---|---|
+| 開發 | `fuyufc-dev` | `mtsqlqpdzrlopkfddvvq` | `deployment/default/.env` |
+| 正式 | `fuyufc-release` | `xxtovuzlehyhlggqrpuq` | `deployment/release/.env` |
 
-- 本機測試時，新增、修改、刪除的資料都是真的
-- 不要為了測試而寫入或刪除資料，除非使用者明確同意
-- `.env` 已在 `.gitignore` 中，絕對不要 commit 或把金鑰貼到程式碼裡
+- 根目錄的 `.env` 是 Vite 實際讀取的設定（等同 hms 的 `WebContent/WEB-INF/`），切換環境時把 `deployment/<環境>/.env` 複製過來，再重新執行 `npm run dev`
+- 正式網站（Render）的設定在 Render 後台的 Environment，不讀這些檔案
+- 開發環境的 `.env` 有 `VITE_ENV_LABEL`，畫面頂端會出現黃色「開發環境」提示條；正式環境不設定
+- **⚠️ 動手前先確認根目錄 `.env` 連的是哪一區**：連到 `fuyufc-release` 時，新增、修改、刪除的資料都是家長在用的真實資料，不要為了測試而寫入或刪除，除非使用者明確同意
+- 所有 `.env` 都在 `.gitignore` 中，只存在本機，絕對不要 commit 或把金鑰貼到程式碼裡
 
 ## 程式結構
 
@@ -37,19 +44,42 @@ npm run typecheck  # TypeScript 型別檢查
 - `src/components/`：共用元件（`MatchCard`、`LogMatchModal`、`EditMatchModal`、`PkKicksEditor`、`VideoLinksEditor` 等）
 - `src/hooks/`：讀取資料的 hooks（`useMatches`、`usePlayers`、`useTeams`、`useTournaments`）
 - `src/lib/supabase.ts`：Supabase client
-- `src/lib/teamAuth.ts`：**所有寫入動作**（新增／修改／刪除比賽、出席等）都透過 Edge Function `team-auth` 並附上球隊密碼；讀取則是前端直接查 Supabase
+- `src/lib/teamAuth.ts`：呼叫 Edge Function `team-auth` 的寫入動作。寫入分三種：
+  - **新增**（比賽、球員、球隊等）：前端直接寫入 Supabase，靠 RLS policy 允許，不經 Edge Function、不需密碼
+  - **修改**比賽、盃賽、盃賽出席：經 Edge Function，**不需密碼**（開放編輯）
+  - **刪除比賽**需球隊密碼；鎖定／刪除盃賽、更換盃賽球隊、設定密碼需總管密碼：皆經 Edge Function 驗證
+  - 讀取則是前端直接查 Supabase
 - `src/lib/types.ts`：資料型別定義
 - `src/lib/theme.tsx`：深色／淺色主題
 - 匯入專案模組可用 `@/` 別名（對應 `src/`）
 
 ## 資料庫
 
-資料表：`players`、`teams`、`player_team_memberships`、`tournaments`、`tournament_attendances`、`matches`、`match_performances`、`pk_kicks`、`match_videos`。
+資料表：`players`、`teams`、`player_team_memberships`、`tournaments`、`tournament_attendances`、`matches`、`match_performances`、`pk_kicks`、`match_videos`，以及完全鎖定（無 policy）的 `team_passwords`、`app_config`。
 
-- 資料表結構的修改放在 `supabase/migrations/`，檔名以時間戳開頭
-- Edge Function 原始碼在 `supabase/functions/team-auth/index.ts`
-- **注意**：修改 migration 或 Edge Function 的檔案，**不會**自動套用到 Supabase。要套用必須另外用 Supabase CLI 或後台操作，動手前先跟使用者確認
+`deployment/db/`（概念同 hms 的 `deployment/db/`）：
+
+- `create_stmt.sql`：完整結構（table、index、constraint、function、trigger、policy、grant），**由 `export-schema.ps1` 匯出，不要手動修改**
+- `update_db.sql`：累積式異動 SQL，每個版本一段，以 `-- 舊版本 -> 新版本` 開頭
+- `export-schema.ps1`：用 pg_dump（pgAdmin 附帶）匯出結構；可在檔案總管按右鍵「用 PowerShell 執行」，或 `npm run db:export -- -Env default`。連線資訊讀取 `deployment/<環境>/.env`，密碼執行時輸入，不存檔
+- `seed.sql`：開發環境假資料（未來測試用），建立在 `create_stmt.sql` 之上，只在重建開發區時執行；絕對不要在正式區執行
+- `bolt-migrations/`：bolt.new 時期的 migration，紀錄不完整，僅供參考，不要再執行
+
+資料庫異動流程：
+
+1. 開發時在 `update_db.sql` 新增該版本的段落，先在 `fuyufc-dev` 執行並測試
+2. 同一個版本裡檢查並更新 `seed.sql`：新增的欄位、資料表要補上有意義的假資料，改名或刪除的欄位要同步修改（即使舊的 seed 還能執行成功，也要確認假資料仍涵蓋新功能需要的情境）
+3. 訂版時在 `release-note.md` 的 `🚀 部署 (Deployment)` 註明要執行的段落，再到 `fuyufc-release` 執行
+4. 從 `fuyufc-dev` 重新匯出 `create_stmt.sql`，跟著訂版 commit；要比對兩邊時，兩邊都匯出（`-Output deployment\db\create_stmt.release.sql`，此檔不進 Git）
+
+其他：
+
+- Edge Function 原始碼在 `supabase/functions/team-auth/index.ts`（位置是 Supabase CLI 規定的），設定（`verify_jwt = false`）在 `supabase/config.toml`
+- 部署 Edge Function 用 `deployment/deploy-function.ps1`：可右鍵「用 PowerShell 執行」或 `npm run fn:deploy -- -Env default`；Project ID 讀取 `deployment/<環境>/.env`，部署前一律要求輸入 yes 確認（兩個環境一致）。不要從 Supabase 後台的網頁編輯器修改，以免線上程式與 Git 不一致
+- 使用者的 PowerShell 預設停用 .ps1 執行，直接在 PowerShell 打指令時用 `npx.cmd`、`npm.cmd`
+- **注意**：修改 SQL 或 Edge Function 的檔案，**不會**自動套用到 Supabase。要套用必須另外在後台 SQL Editor、pgAdmin 或 Supabase CLI 操作，動手前先跟使用者確認
 - 權限依賴 Supabase RLS（Row Level Security），新增資料表時要記得設定 RLS policy
+- 連線用 Session pooler（免費方案的直連位址只支援 IPv6）：使用者名稱是 `postgres.<Project ID>`，主機寫在各環境 `.env` 的 `SUPABASE_DB_HOST`（兩個專案不同：release 是 `aws-0-…`、dev 是 `aws-1-…`）
 
 ## Git 分支流程（與使用者的 hms 專案相同）
 
@@ -61,19 +91,22 @@ npm run typecheck  # TypeScript 型別檢查
 - `main`、`dev_bolt`、`release_bolt` 是 bolt.new 時期留下的舊分支
 - 除非使用者要求，不要自行 commit、push 或合併分支
 
-## CHANGELOG
+## release-note.md
 
-`CHANGELOG.md` 的內容會顯示在網站的「版本更新」視窗裡，是給家長看的。新功能或修正要記錄，格式沿用既有寫法：
+`release-note.md`（原 `CHANGELOG.md`）會顯示在網站的「版本更新」視窗裡。新功能、修正、部署事項都記在這一個檔案，格式：
 
 ```
 ## v0.2.2 — 2026-09-21
-### ⚙️ 系統與功能 (Features)
-### 📱 介面與體驗 (UI / UX)
-### 🐛 錯誤修復 (Bug Fixes)
-### 📌 家長操作提醒
+### ⚙️ 系統與功能 (Features)      ← 家長看得到
+### 📱 介面與體驗 (UI / UX)        ← 家長看得到
+### 🐛 錯誤修復 (Bug Fixes)        ← 家長看得到
+### 📌 家長操作提醒                ← 家長看得到
+### 🚀 部署 (Deployment)           ← 網站不顯示：DB 異動、Edge Function 重新部署、環境設定
+### 🔧 技術調整 (Infra)            ← 網站不顯示：重構、套件升級等
 ```
 
-用語以家長看得懂為主，不寫技術細節。
+- 家長看得到的段落：用語以家長看得懂為主，不寫技術細節
+- `(Deployment)`、`(Infra)` 段落在**建置時**就被移除（`vite.config.ts` 的 `HIDDEN_SECTIONS`），不會進入網站的 JS 檔；HTML 註解也會移除
 
 ## 設計風格
 

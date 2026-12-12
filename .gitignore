@@ -20,4 +20,16 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+# 執行時讀取的設定檔（從 deployment/<環境>/.env 複製過來）
 .env
+.env.*
+
+# 各環境的設定檔（只放本機，不進 Git；內容請另外備份）
+deployment/default/.env
+deployment/release/.env
+
+# 匯出比對用的暫存檔（例如 create_stmt.release.sql）
+deployment/db/create_stmt.*.sql
+
+# Supabase CLI 的暫存資料夾（部署時自動產生）
+supabase/.temp/

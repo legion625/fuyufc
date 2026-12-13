@@ -1,0 +1,137 @@
+# 訂版與部署 SOP
+
+這份 SOP 說明從「開發分支改好」到「家長看到新版本」的完整步驟。
+Git 操作以 **Git Extensions** 為主；範例版本號以 `1.0.0` 表示，請換成實際版號。
+
+```
+開發分支（dev_mh…）──合併──► master ──打 tag version/x.y.z──► 合併 ──► release_render ──push──► Render 自動部署
+        ①準備                    ②訂版                                    ③部署                    ④確認
+```
+
+| 名詞 | 意思 |
+|---|---|
+| 訂版 | 決定版號、整理 release-note，合併到 `master` 並打 tag。這時正式網站還沒有變 |
+| 部署 | 把 `master` 合併到 `release_render` 並 push，Render 自動建置後，正式網站才會更新 |
+
+---
+
+## ① 準備（在開發分支上）
+
+### 1-1 確認環境與程式
+
+- [ ] 目前在**開發分支**（Git Extensions 視窗上方顯示的分支名稱）
+- [ ] 所有改動都已 commit，沒有遺漏的檔案
+- [ ] 在專案資料夾執行，兩個都沒有錯誤：
+  ```
+  npm.cmd run typecheck
+  npm.cmd run build
+  ```
+
+### 1-2 決定版號
+
+格式 `主版本.次版本.修訂`：
+
+| 改動 | 加哪一碼 | 例子 |
+|---|---|---|
+| 平台、架構的大改動 | 主版本 | 0.2.2 → **1**.0.0 |
+| 新功能 | 次版本 | 1.0.0 → 1.**1**.0 |
+| 只有錯誤修正或技術調整 | 修訂 | 1.1.0 → 1.1.**1** |
+
+### 1-3 修改版號（兩個檔案，三個地方）
+
+- [ ] `package.json`：`"version": "1.0.0"`
+- [ ] `package-lock.json`：開頭的兩個 `"version"`（第 3 行附近、`"packages"` → `""` 底下）都改成 `1.0.0`
+- [ ] `release-note.md`：`## unstaging, YYYY-MM-DD` 改成 `## v1.0.0 — YYYY-MM-DD`（日期是訂版當天）
+
+### 1-4 檢查 release-note.md
+
+- [ ] 家長看得到的段落（Features、UI/UX、Bug Fixes、家長操作提醒）用家長看得懂的話寫，沒有技術名詞
+- [ ] `### 🚀 部署 (Deployment)` 寫清楚這次要做的事：要不要執行 `update_db.sql`、要不要重新部署 Edge Function、要不要改 Render 的環境設定
+- [ ] 再執行一次 `npm.cmd run build`，**不能出現「版本號不一致」警告**
+
+### 1-5 Commit
+
+- [ ] Git Extensions → **Commit**，訊息：`訂版 1.0.0`
+
+---
+
+## ② 訂版（合併到 master，打 tag）
+
+### 2-1 合併到 master
+
+1. 工具列的分支下拉選單（或 **Commands → Checkout branch**）→ 切換到 **`master`**
+2. **Commands → Merge branches** → 選開發分支 → **Merge**
+3. 有衝突的話先停下來處理（或找 Claude 協助），不要硬合
+
+### 2-2 打 tag
+
+1. 在 `master` 最新的 commit 上按右鍵 → **Create new tag**（或 **Commands → Create tag**）
+2. Tag name：`version/1.0.0`
+3. 按 **Create tag**
+
+---
+
+## ③ 部署
+
+### 3-1 正式區資料庫（只有 release-note 的 Deployment 段落要求時才做）
+
+⚠️ 這一步會**直接改到家長正在用的資料庫**，請一步一步來。
+
+1. 執行前先備份：Supabase 後台 → fuyufc-release → **Database → Backups**，確認有最近的備份
+2. pgAdmin → **fuyufc-release** → postgres → **Query Tool**
+3. **確認分頁標題是 fuyufc-release**（如果有設定顏色，應該是紅色）
+4. 打開 `deployment/db/update_db.sql`，**只選取這次版本的段落**（例如 `-- 0.2.2 -> 1.0.0`）→ 執行選取範圍
+5. 確認沒有錯誤訊息
+
+### 3-2 Edge Function（只有 Deployment 段落要求時才做）
+
+1. 對 `deployment/deploy-function.ps1` 按右鍵 → **用 PowerShell 執行**
+2. 選 **2（release）** → 確認畫面上的 Project ID 是 `xxtovuzlehyhlggqrpuq` → 輸入 **yes**
+3. 看到綠色「部署完成」
+
+> 資料庫和 Edge Function 要在網站（3-3）**之前**部署：新版網站可能需要新的欄位或新的 Edge Function 功能，順序反過來，家長會在中間的幾分鐘遇到錯誤。
+
+### 3-3 網站（合併到 release_render 並 push）
+
+1. 切換到 **`release_render`**
+2. **Commands → Merge branches** → 選 **`master`** → **Merge**
+3. **Push**（工具列的上箭頭）：
+   - 勾選 push **`master`** 和 **`release_render`**
+   - 勾選 **Push tags**（或在 Push 視窗的 Tags 分頁選 `version/1.0.0`），tag 才會上 GitHub
+4. Push 之後，Render 會自動開始建置
+
+---
+
+## ④ 部署後確認
+
+### 4-1 Render 建置
+
+- [ ] Render 後台 → fuyufc → **Events**，最新一筆顯示 **Deploy live**（約數分鐘）
+- [ ] 如果顯示 **Failed**，打開 Logs 看錯誤；正式網站會繼續跑舊版，不會壞掉
+
+### 4-2 正式網站
+
+打開 https://fuyufc.onrender.com （手機也看一次）：
+
+- [ ] 頁面頂端**沒有**黃色「開發環境」提示條（有的話代表連到了開發區，立即處理）
+- [ ] 「更新紀錄」視窗標題顯示 **目前版本 v1.0.0**
+- [ ] 視窗裡看得到這次家長可見的內容，**看不到** Deployment、Infra 段落
+- [ ] 賽果、球員等資料正常顯示（是真實資料，不是「測試小將」）
+- [ ] 這次修改的功能實際操作一次（只看，不要為了測試而新增或刪除真實資料）
+
+### 4-3 收尾
+
+- [ ] 若這次有資料庫異動：從 fuyufc-dev 重新匯出結構 `npm.cmd run db:export -- -Env default`，確認 `create_stmt.sql` 有變化就 commit
+- [ ] 切回開發分支，把 `master` 合併回來（**Commands → Merge branches** → `master`），讓開發分支跟正式版一致
+- [ ] 在 `release-note.md` 最上面新增下一版的段落 `## unstaging, YYYY-MM-DD`
+
+---
+
+## 出問題時：退回上一版
+
+正式網站有問題，又不能馬上修好時：
+
+1. **Render 後台 → Events** → 找到上一次成功的部署 → **Rollback**（最快，幾分鐘內恢復）
+2. 之後在開發分支修正，重新走一次這份 SOP，版號加一碼（例如 1.0.1）
+
+注意：Rollback 只會退回**網站**。如果這次有執行 `update_db.sql` 或部署 Edge Function，它們**不會**跟著退回，要另外判斷是否需要處理。

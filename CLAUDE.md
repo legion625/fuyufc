@@ -88,6 +88,14 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 1. 在開發分支上修改（例如 `dev_mh`）
 2. 合併到 `master` = 訂版，並打 tag，格式 `version/x.y.z`
 3. 合併到 `release_render` 並 push → Render 自動部署
+
+完整的訂版與部署步驟見 `deployment/RELEASE-SOP.md`。
+
+訂版時版本號要三處一致（`package.json` 的 `version` 是唯一來源，網站「更新紀錄」視窗標題會顯示它）：
+
+- `package.json` 的 `version`（例如 `1.0.0`；`package-lock.json` 開頭兩處 version 一起改）
+- `release-note.md` 的 `## unstaging, …` 改成 `## v1.0.0 — YYYY-MM-DD`（不一致時 `npm run build` 會顯示警告）
+- Git tag `version/1.0.0`
 - `main`、`dev_bolt`、`release_bolt` 是 bolt.new 時期留下的舊分支
 - 除非使用者要求，不要自行 commit、push 或合併分支
 

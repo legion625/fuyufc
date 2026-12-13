@@ -1,7 +1,13 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+
+// 版本號的唯一來源：package.json 的 version（訂版時修改）
+const APP_VERSION: string = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+).version;
 
 // release-note.md 中「不給家長看」的段落：標題（### 開頭）包含以下文字的整段，
 // 在建置時就移除，不會進入網站的 JS 檔。
@@ -49,6 +55,15 @@ function publicReleaseNotePlugin(): Plugin {
     async load(id) {
       if (!/[\\/]release-note\.md\?raw$/.test(id)) return null;
       const md = await readFile(id.replace(/\?raw$/, ''), 'utf8');
+      // 訂版檢查：release-note 最上面若是正式版本（## vX.Y.Z），版號要和 package.json 一致；
+      // 還沒訂版的段落（例如 ## unstaging）不檢查
+      const firstHeading = md.replace(/<!--[\s\S]*?-->/g, '').match(/^##\s.*$/m)?.[0] ?? '';
+      const topVersion = firstHeading.match(/^##\s+v(\d+\.\d+\.\d+)/)?.[1];
+      if (topVersion && topVersion !== APP_VERSION) {
+        this.warn(
+          `⚠️ 版本號不一致：release-note.md 最新版本是 v${topVersion}，package.json 是 ${APP_VERSION}。訂版時兩者要一起修改。`,
+        );
+      }
       return `export default ${JSON.stringify(toPublicReleaseNote(md))};`;
     },
   };
@@ -57,6 +72,10 @@ function publicReleaseNotePlugin(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [publicReleaseNotePlugin(), react()],
+  // 程式中以 __APP_VERSION__ 取得版本號（型別宣告在 src/vite-env.d.ts）
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

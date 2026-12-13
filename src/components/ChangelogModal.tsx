@@ -31,7 +31,10 @@ export function ChangelogModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 flex items-center justify-between px-5 py-4 bg-slate-900 border-b border-slate-800 z-10">
-          <h2 className="text-white font-bold text-lg">更新紀錄</h2>
+          <h2 className="text-white font-bold text-lg">
+            更新紀錄
+            <span className="ml-2 text-sm font-medium text-slate-400">目前版本 v{__APP_VERSION__}</span>
+          </h2>
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center active:scale-90 transition-transform"

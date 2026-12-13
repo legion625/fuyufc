@@ -16,6 +16,12 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 
 ## unstaging, 2026-12-13
 
+### ⚙️ 系統與功能 (Features)
+- **網站正式搬到新網址**：https://fuyufc.onrender.com ，請改用新網址並更新書籤。舊網址 fuyufc.bolt.host 已經停止使用。
+
+### 📱 介面與體驗 (UI / UX)
+- 「更新紀錄」視窗的標題旁會顯示目前的網站版本，回報問題時可以一併告知。
+
 ### 🚀 部署 (Deployment)
 - 本次沒有資料庫異動，`update_db.sql` 不需執行；Edge Function `team-auth` 程式碼未變，正式區不需重新部署
 - Render 的 Environment 不需調整（正式區不設定 `VITE_ENV_LABEL`，所以不會出現開發環境提示條）
@@ -31,6 +37,7 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
   - bolt.new 時期的 migration 移到 `bolt-migrations/` 封存，不再執行
 - **Edge Function 部署腳本**：新增 `deployment/deploy-function.ps1`（`npm run fn:deploy -- -Env default`，或右鍵執行），使用 Supabase CLI 3.x，兩個環境部署前都要輸入 yes 確認；已用此腳本部署 `team-auth` 到 fuyufc-dev
 - **release-note**：`CHANGELOG.md` 更名為 `release-note.md`；`(Deployment)`、`(Infra)` 段落與 HTML 註解在建置時移除（`vite.config.ts`），不會出現在網站上；移除後沒有任何可見內容的版本，整個版本標題也一併略過
+- **版本號統一來源**：`package.json` 的 `name` 改為 `fuyufc`、`version` 為唯一的版本號來源，建置時寫入網站（`__APP_VERSION__`）；release-note 最新版本與 `package.json` 不一致時，建置會顯示警告
 - **開發環境提示條**：設定 `VITE_ENV_LABEL` 時，畫面頂端顯示黃色提示條（`EnvBanner.tsx`）
 - `.gitignore`：排除各環境 `.env`、比對用的匯出暫存檔、`supabase/.temp/`
 - 更新 `CLAUDE.md`（環境、資料庫異動流程、部署方式、寫入權限說明）與 `README.md`（網址改為 onrender.com）

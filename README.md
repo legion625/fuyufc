@@ -2,7 +2,7 @@
 
 A match results website for my son's youth football team.
 
-**Live site:** https://fuyufc.bolt.host/
+**Live site:** https://fuyufc.onrender.com/
 
 ## How it was built
 

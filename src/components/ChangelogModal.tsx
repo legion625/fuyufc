@@ -3,14 +3,11 @@ import { X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
-import changelog from '../../CHANGELOG.md?raw';
-
-function stripHtmlComments(md: string): string {
-  return md.replace(/<!--[\s\S]*?-->/g, '');
-}
+// 內容已在建置時過濾（見 vite.config.ts）：部署、技術段落與 HTML 註解不會出現在這裡
+import releaseNote from '../../release-note.md?raw';
 
 export function ChangelogModal({ onClose }: { onClose: () => void }) {
-  const [content] = useState<string>(() => stripHtmlComments(changelog));
+  const [content] = useState<string>(releaseNote);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -34,7 +31,10 @@ export function ChangelogModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 flex items-center justify-between px-5 py-4 bg-slate-900 border-b border-slate-800 z-10">
-          <h2 className="text-white font-bold text-lg">更新紀錄</h2>
+          <h2 className="text-white font-bold text-lg">
+            更新紀錄
+            <span className="ml-2 text-sm font-medium text-slate-400">目前版本 v{__APP_VERSION__}</span>
+          </h2>
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center active:scale-90 transition-transform"

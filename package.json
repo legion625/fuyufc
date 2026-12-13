@@ -1,14 +1,16 @@
 {
-  "name": "vite-react-typescript-starter",
+  "name": "fuyufc",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "db:export": "powershell -NoProfile -ExecutionPolicy Bypass -File deployment/db/export-schema.ps1",
+    "fn:deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File deployment/deploy-function.ps1"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",

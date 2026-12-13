@@ -33,3 +33,7 @@ deployment/db/create_stmt.*.sql
 
 # Supabase CLI 的暫存資料夾（部署時自動產生）
 supabase/.temp/
+
+# 資料庫備份（含家長的真實資料，只放本機，不進 Git）
+deployment/db/backup/
+*.backup

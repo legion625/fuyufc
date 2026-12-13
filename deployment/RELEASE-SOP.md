@@ -100,7 +100,11 @@ Git 操作以 **Git Extensions** 為主；範例版本號以 `1.0.0` 表示，�
 
 ⚠️ 這一步會**直接改到家長正在用的資料庫**，請一步一步來。
 
-1. 執行前先備份：Supabase 後台 → fuyufc-release → **Database → Backups**，確認有最近的備份
+1. 執行前先備份（Free 方案沒有自動備份，要自己備份）：
+   - pgAdmin → **fuyufc-release** → Databases → **postgres** 按右鍵 → **Backup…**
+   - Filename：`D:\MyModule\fuyufc\deployment\db\backup\fuyufc-release-YYYY-MM-DD.backup`，Format：**Custom**
+   - 按 **Backup**，看到「Successfully completed」且檔案大小大於 0
+   - 這個資料夾已被 `.gitignore` 忽略；檔案含家長的真實資料，不要分享出去
 2. pgAdmin → **fuyufc-release** → postgres → **Query Tool**
 3. **確認分頁標題是 fuyufc-release**（如果有設定顏色，應該是紅色）
 4. 打開 `deployment/db/update_db.sql`，**只選取這次版本的段落**（例如 `-- 0.2.2 -> 1.0.0`）→ 執行選取範圍

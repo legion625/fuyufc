@@ -1,6 +1,6 @@
 -- ============================================================
 -- FUYU FC 資料庫結構（public schema，只有結構、不含資料）
--- 來源：fuyufc-release（xxtovuzlehyhlggqrpuq），2026-12-13 以 pgAdmin 匯出
+-- 來源：default（mtsqlqpdzrlopkfddvvq）
 -- 產生方式：deployment/db/export-schema.ps1（請勿手動修改，重新匯出即可）
 -- 用途：在全新的 Supabase 專案 SQL Editor 執行，建立完整結構
 -- ============================================================
@@ -11,9 +11,8 @@ BEGIN;
 -- PostgreSQL database dump
 --
 
--- Dumped from database version 17.6
+-- Dumped from database version 17.12
 -- Dumped by pg_dump version 17.5
-
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -36,6 +35,158 @@ SET row_security = off;
 -- Name: SCHEMA public; Type: COMMENT; Schema: -; Owner: pg_database_owner
 --
 
+
+--
+-- Name: merge_players(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.merge_players(p_keep uuid, p_remove uuid, p_admin_password text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'extensions'
+    AS $$
+DECLARE
+  v_remove players%ROWTYPE;
+BEGIN
+  IF NOT verify_admin_password(p_admin_password) THEN
+    RETURN false;
+  END IF;
+  IF p_keep IS NULL OR p_remove IS NULL OR p_keep = p_remove THEN
+    RAISE EXCEPTION '請選擇兩位不同的球員';
+  END IF;
+  PERFORM 1 FROM players WHERE id = p_keep FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到保留的球員';
+  END IF;
+  SELECT * INTO v_remove FROM players WHERE id = p_remove FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到要併入的球員';
+  END IF;
+
+  -- 1. 所屬球隊
+  UPDATE player_team_memberships k
+  SET status = r.status
+  FROM player_team_memberships r
+  WHERE k.player_id = p_keep AND r.player_id = p_remove AND k.team_id = r.team_id
+    AND (CASE r.status WHEN 'active' THEN 3 WHEN 'inactive' THEN 2 ELSE 1 END)
+      > (CASE k.status WHEN 'active' THEN 3 WHEN 'inactive' THEN 2 ELSE 1 END);
+  DELETE FROM player_team_memberships r
+  WHERE r.player_id = p_remove
+    AND EXISTS (SELECT 1 FROM player_team_memberships k
+                WHERE k.player_id = p_keep AND k.team_id = r.team_id);
+  UPDATE player_team_memberships SET player_id = p_keep WHERE player_id = p_remove;
+
+  -- 2. 比賽表現
+  UPDATE match_performances k
+  SET attended = k.attended OR r.attended,
+      played   = k.played OR r.played,
+      goals    = k.goals + r.goals,
+      assists  = k.assists + r.assists
+  FROM match_performances r
+  WHERE k.player_id = p_keep AND r.player_id = p_remove AND k.match_id = r.match_id;
+  DELETE FROM match_performances r
+  WHERE r.player_id = p_remove
+    AND EXISTS (SELECT 1 FROM match_performances k
+                WHERE k.player_id = p_keep AND k.match_id = r.match_id);
+  UPDATE match_performances SET player_id = p_keep WHERE player_id = p_remove;
+
+  -- 3. 盃賽出席
+  UPDATE tournament_attendances k
+  SET attended = k.attended OR r.attended
+  FROM tournament_attendances r
+  WHERE k.player_id = p_keep AND r.player_id = p_remove AND k.tournament_id = r.tournament_id;
+  DELETE FROM tournament_attendances r
+  WHERE r.player_id = p_remove
+    AND EXISTS (SELECT 1 FROM tournament_attendances k
+                WHERE k.player_id = p_keep AND k.tournament_id = r.tournament_id);
+  UPDATE tournament_attendances SET player_id = p_keep WHERE player_id = p_remove;
+
+  -- 4. PK 踢球者、PK 守門員
+  UPDATE pk_kicks SET player_id = p_keep WHERE player_id = p_remove;
+  UPDATE matches SET pk_goalkeeper_id = p_keep WHERE pk_goalkeeper_id = p_remove;
+
+  -- 5. 補齊基本資料，刪除併入球員
+  UPDATE players
+  SET jersey_number = COALESCE(jersey_number, v_remove.jersey_number),
+      jersey_name   = COALESCE(NULLIF(jersey_name, ''), v_remove.jersey_name)
+  WHERE id = p_keep;
+  DELETE FROM players WHERE id = p_remove;
+
+  RETURN true;
+END;
+$$;
+
+
+ALTER FUNCTION public.merge_players(p_keep uuid, p_remove uuid, p_admin_password text) OWNER TO postgres;
+
+--
+-- Name: merge_tournaments(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.merge_tournaments(p_target uuid, p_source uuid, p_admin_password text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'extensions'
+    AS $$
+DECLARE
+  v_target tournaments%ROWTYPE;
+  v_source tournaments%ROWTYPE;
+BEGIN
+  IF NOT verify_admin_password(p_admin_password) THEN
+    RETURN false;
+  END IF;
+  IF p_target IS NULL OR p_source IS NULL OR p_target = p_source THEN
+    RAISE EXCEPTION '請選擇兩個不同的賽事';
+  END IF;
+  SELECT * INTO v_target FROM tournaments WHERE id = p_target FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到目標賽事';
+  END IF;
+  SELECT * INTO v_source FROM tournaments WHERE id = p_source FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到要併入的賽事';
+  END IF;
+  IF v_target.team_id <> v_source.team_id THEN
+    RAISE EXCEPTION '只能合併同一支球隊的賽事';
+  END IF;
+  IF v_target.frozen OR v_source.frozen THEN
+    RAISE EXCEPTION '賽事已鎖定，請先解除鎖定';
+  END IF;
+
+  -- 1. 出席
+  UPDATE tournament_attendances t
+  SET attended = t.attended OR s.attended
+  FROM tournament_attendances s
+  WHERE t.tournament_id = p_target AND s.tournament_id = p_source AND t.player_id = s.player_id;
+  DELETE FROM tournament_attendances s
+  WHERE s.tournament_id = p_source
+    AND EXISTS (SELECT 1 FROM tournament_attendances t
+                WHERE t.tournament_id = p_target AND t.player_id = s.player_id);
+  UPDATE tournament_attendances SET tournament_id = p_target WHERE tournament_id = p_source;
+
+  -- 2. 比賽（必須在刪除賽事前搬移，否則 FK 的 ON DELETE SET NULL 會把比賽變成未分類）
+  --    地點只改「仍沿用併入賽事地點」的比賽；比賽自己有不同地點的保留（規則同 trigger sync_match_snapshot）
+  UPDATE matches
+  SET tournament_id = p_target,
+      tournament    = v_target.name,
+      location      = CASE WHEN location = COALESCE(v_source.location, '')
+                           THEN COALESCE(v_target.location, '')
+                           ELSE location END
+  WHERE tournament_id = p_source;
+
+  -- 3. 目標賽事日期擴大涵蓋兩邊（LEAST / GREATEST 會忽略 NULL）
+  UPDATE tournaments
+  SET start_date = LEAST(start_date, v_source.start_date),
+      end_date   = GREATEST(end_date, v_source.end_date)
+  WHERE id = p_target;
+
+  -- 4. 刪除併入賽事
+  DELETE FROM tournaments WHERE id = p_source;
+
+  RETURN true;
+END;
+$$;
+
+
+ALTER FUNCTION public.merge_tournaments(p_target uuid, p_source uuid, p_admin_password text) OWNER TO postgres;
 
 --
 -- Name: set_admin_password(text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -102,6 +253,29 @@ $$;
 
 
 ALTER FUNCTION public.set_tournament_frozen(p_tournament uuid, p_frozen boolean, p_admin_password text) OWNER TO postgres;
+
+--
+-- Name: sync_match_snapshot_fn(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.sync_match_snapshot_fn() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.name IS DISTINCT FROM OLD.name THEN
+    UPDATE public.matches SET tournament = NEW.name
+    WHERE tournament_id = NEW.id;
+  END IF;
+  IF NEW.location IS DISTINCT FROM OLD.location THEN
+    UPDATE public.matches SET location = COALESCE(NEW.location, '')
+    WHERE tournament_id = NEW.id AND location = COALESCE(OLD.location, '');
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.sync_match_snapshot_fn() OWNER TO postgres;
 
 --
 -- Name: sync_membership_active_fn(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -563,6 +737,13 @@ CREATE INDEX pk_kicks_match_id_idx ON public.pk_kicks USING btree (match_id);
 
 
 --
+-- Name: tournaments sync_match_snapshot; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER sync_match_snapshot AFTER UPDATE OF name, location ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.sync_match_snapshot_fn();
+
+
+--
 -- Name: player_team_memberships sync_membership_active; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -682,20 +863,6 @@ ALTER TABLE ONLY public.tournaments
 
 
 --
--- Name: match_videos anon_delete_match_videos; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_match_videos ON public.match_videos FOR DELETE TO authenticated, anon USING (true);
-
-
---
--- Name: matches anon_delete_matches; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_matches ON public.matches FOR DELETE TO authenticated, anon USING (true);
-
-
---
 -- Name: player_team_memberships anon_delete_memberships; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -703,59 +870,22 @@ CREATE POLICY anon_delete_memberships ON public.player_team_memberships FOR DELE
 
 
 --
--- Name: match_performances anon_delete_performances; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_performances ON public.match_performances FOR DELETE TO authenticated, anon USING (true);
-
-
---
--- Name: pk_kicks anon_delete_pk_kicks; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_pk_kicks ON public.pk_kicks FOR DELETE TO authenticated, anon USING (true);
-
-
---
--- Name: players anon_delete_players; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_players ON public.players FOR DELETE TO authenticated, anon USING (true);
-
-
---
--- Name: tournament_attendances anon_delete_t_att; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_t_att ON public.tournament_attendances FOR DELETE TO authenticated, anon USING (true);
-
-
---
--- Name: teams anon_delete_teams; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_teams ON public.teams FOR DELETE TO authenticated, anon USING (true);
-
-
---
--- Name: tournaments anon_delete_tournaments; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_delete_tournaments ON public.tournaments FOR DELETE TO authenticated, anon USING (true);
-
-
---
 -- Name: match_videos anon_insert_match_videos; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY anon_insert_match_videos ON public.match_videos FOR INSERT TO authenticated, anon WITH CHECK (true);
+CREATE POLICY anon_insert_match_videos ON public.match_videos FOR INSERT TO authenticated, anon WITH CHECK ((NOT (EXISTS ( SELECT 1
+   FROM (public.matches m
+     JOIN public.tournaments t ON ((t.id = m.tournament_id)))
+  WHERE ((m.id = match_videos.match_id) AND t.frozen)))));
 
 
 --
 -- Name: matches anon_insert_matches; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY anon_insert_matches ON public.matches FOR INSERT TO authenticated, anon WITH CHECK (true);
+CREATE POLICY anon_insert_matches ON public.matches FOR INSERT TO authenticated, anon WITH CHECK (((tournament_id IS NULL) OR (NOT (EXISTS ( SELECT 1
+   FROM public.tournaments t
+  WHERE ((t.id = matches.tournament_id) AND t.frozen))))));
 
 
 --
@@ -769,14 +899,20 @@ CREATE POLICY anon_insert_memberships ON public.player_team_memberships FOR INSE
 -- Name: match_performances anon_insert_performances; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY anon_insert_performances ON public.match_performances FOR INSERT TO authenticated, anon WITH CHECK (true);
+CREATE POLICY anon_insert_performances ON public.match_performances FOR INSERT TO authenticated, anon WITH CHECK ((NOT (EXISTS ( SELECT 1
+   FROM (public.matches m
+     JOIN public.tournaments t ON ((t.id = m.tournament_id)))
+  WHERE ((m.id = match_performances.match_id) AND t.frozen)))));
 
 
 --
 -- Name: pk_kicks anon_insert_pk_kicks; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY anon_insert_pk_kicks ON public.pk_kicks FOR INSERT TO authenticated, anon WITH CHECK (true);
+CREATE POLICY anon_insert_pk_kicks ON public.pk_kicks FOR INSERT TO authenticated, anon WITH CHECK ((NOT (EXISTS ( SELECT 1
+   FROM (public.matches m
+     JOIN public.tournaments t ON ((t.id = m.tournament_id)))
+  WHERE ((m.id = pk_kicks.match_id) AND t.frozen)))));
 
 
 --
@@ -790,7 +926,9 @@ CREATE POLICY anon_insert_players ON public.players FOR INSERT TO authenticated,
 -- Name: tournament_attendances anon_insert_t_att; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY anon_insert_t_att ON public.tournament_attendances FOR INSERT TO authenticated, anon WITH CHECK (true);
+CREATE POLICY anon_insert_t_att ON public.tournament_attendances FOR INSERT TO authenticated, anon WITH CHECK ((NOT (EXISTS ( SELECT 1
+   FROM public.tournaments t
+  WHERE ((t.id = tournament_attendances.tournament_id) AND t.frozen)))));
 
 
 --
@@ -804,7 +942,7 @@ CREATE POLICY anon_insert_teams ON public.teams FOR INSERT TO authenticated, ano
 -- Name: tournaments anon_insert_tournaments; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY anon_insert_tournaments ON public.tournaments FOR INSERT TO authenticated, anon WITH CHECK (true);
+CREATE POLICY anon_insert_tournaments ON public.tournaments FOR INSERT TO authenticated, anon WITH CHECK ((frozen IS NOT TRUE));
 
 
 --
@@ -871,38 +1009,10 @@ CREATE POLICY anon_select_tournaments ON public.tournaments FOR SELECT TO authen
 
 
 --
--- Name: match_videos anon_update_match_videos; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_update_match_videos ON public.match_videos FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
-
-
---
--- Name: matches anon_update_matches; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_update_matches ON public.matches FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
-
-
---
 -- Name: player_team_memberships anon_update_memberships; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY anon_update_memberships ON public.player_team_memberships FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
-
-
---
--- Name: match_performances anon_update_performances; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_update_performances ON public.match_performances FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
-
-
---
--- Name: pk_kicks anon_update_pk_kicks; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_update_pk_kicks ON public.pk_kicks FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
 
 
 --
@@ -916,7 +1026,11 @@ CREATE POLICY anon_update_players ON public.players FOR UPDATE TO authenticated,
 -- Name: tournament_attendances anon_update_t_att; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY anon_update_t_att ON public.tournament_attendances FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
+CREATE POLICY anon_update_t_att ON public.tournament_attendances FOR UPDATE TO authenticated, anon USING ((NOT (EXISTS ( SELECT 1
+   FROM public.tournaments t
+  WHERE ((t.id = tournament_attendances.tournament_id) AND t.frozen))))) WITH CHECK (((attended = true) AND (NOT (EXISTS ( SELECT 1
+   FROM public.tournaments t
+  WHERE ((t.id = tournament_attendances.tournament_id) AND t.frozen))))));
 
 
 --
@@ -924,13 +1038,6 @@ CREATE POLICY anon_update_t_att ON public.tournament_attendances FOR UPDATE TO a
 --
 
 CREATE POLICY anon_update_teams ON public.teams FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
-
-
---
--- Name: tournaments anon_update_tournaments; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY anon_update_tournaments ON public.tournaments FOR UPDATE TO authenticated, anon USING (true) WITH CHECK (true);
 
 
 --
@@ -1010,11 +1117,26 @@ GRANT USAGE ON SCHEMA public TO service_role;
 
 
 --
+-- Name: FUNCTION merge_players(p_keep uuid, p_remove uuid, p_admin_password text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.merge_players(p_keep uuid, p_remove uuid, p_admin_password text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_players(p_keep uuid, p_remove uuid, p_admin_password text) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_tournaments(p_target uuid, p_source uuid, p_admin_password text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.merge_tournaments(p_target uuid, p_source uuid, p_admin_password text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_tournaments(p_target uuid, p_source uuid, p_admin_password text) TO service_role;
+
+
+--
 -- Name: FUNCTION set_admin_password(p_old text, p_new text); Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT ALL ON FUNCTION public.set_admin_password(p_old text, p_new text) TO anon;
-GRANT ALL ON FUNCTION public.set_admin_password(p_old text, p_new text) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_admin_password(p_old text, p_new text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_admin_password(p_old text, p_new text) TO service_role;
 
 
@@ -1022,8 +1144,7 @@ GRANT ALL ON FUNCTION public.set_admin_password(p_old text, p_new text) TO servi
 -- Name: FUNCTION set_team_password(p_team uuid, p_password text, p_admin_password text); Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT ALL ON FUNCTION public.set_team_password(p_team uuid, p_password text, p_admin_password text) TO anon;
-GRANT ALL ON FUNCTION public.set_team_password(p_team uuid, p_password text, p_admin_password text) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_team_password(p_team uuid, p_password text, p_admin_password text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_team_password(p_team uuid, p_password text, p_admin_password text) TO service_role;
 
 
@@ -1031,9 +1152,17 @@ GRANT ALL ON FUNCTION public.set_team_password(p_team uuid, p_password text, p_a
 -- Name: FUNCTION set_tournament_frozen(p_tournament uuid, p_frozen boolean, p_admin_password text); Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT ALL ON FUNCTION public.set_tournament_frozen(p_tournament uuid, p_frozen boolean, p_admin_password text) TO anon;
-GRANT ALL ON FUNCTION public.set_tournament_frozen(p_tournament uuid, p_frozen boolean, p_admin_password text) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_tournament_frozen(p_tournament uuid, p_frozen boolean, p_admin_password text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_tournament_frozen(p_tournament uuid, p_frozen boolean, p_admin_password text) TO service_role;
+
+
+--
+-- Name: FUNCTION sync_match_snapshot_fn(); Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON FUNCTION public.sync_match_snapshot_fn() TO anon;
+GRANT ALL ON FUNCTION public.sync_match_snapshot_fn() TO authenticated;
+GRANT ALL ON FUNCTION public.sync_match_snapshot_fn() TO service_role;
 
 
 --
@@ -1049,8 +1178,7 @@ GRANT ALL ON FUNCTION public.sync_membership_active_fn() TO service_role;
 -- Name: FUNCTION verify_admin_password(p_password text); Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT ALL ON FUNCTION public.verify_admin_password(p_password text) TO anon;
-GRANT ALL ON FUNCTION public.verify_admin_password(p_password text) TO authenticated;
+REVOKE ALL ON FUNCTION public.verify_admin_password(p_password text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.verify_admin_password(p_password text) TO service_role;
 
 
@@ -1058,8 +1186,7 @@ GRANT ALL ON FUNCTION public.verify_admin_password(p_password text) TO service_r
 -- Name: FUNCTION verify_team_password(p_team uuid, p_password text); Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT ALL ON FUNCTION public.verify_team_password(p_team uuid, p_password text) TO anon;
-GRANT ALL ON FUNCTION public.verify_team_password(p_team uuid, p_password text) TO authenticated;
+REVOKE ALL ON FUNCTION public.verify_team_password(p_team uuid, p_password text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.verify_team_password(p_team uuid, p_password text) TO service_role;
 
 
@@ -1182,8 +1309,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENC
 --
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO authenticated;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO service_role;
 
 

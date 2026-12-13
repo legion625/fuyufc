@@ -82,7 +82,9 @@ function Convert-Dump([string[]]$lines, [string]$sourceLabel) {
     '^CREATE SCHEMA public;',
     '^ALTER SCHEMA public OWNER TO ',
     '^COMMENT ON SCHEMA public IS ',
-    '^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin '
+    '^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin ',
+    # Supabase 新版 PostgreSQL（17.12 起）在欄位上記的內部版本標記，標準 PostgreSQL 不認得，重建時會出錯
+    '^ALTER TABLE ONLY \S+ ALTER COLUMN \S+ SET \(pg_attver='
   )
   $body = foreach ($line in $lines) {
     $skip = $false

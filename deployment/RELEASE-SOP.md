@@ -73,6 +73,7 @@ Git 操作以 **Git Extensions** 為主；範例版本號以 `1.0.0` 表示，�
 - [ ] `package.json`：`"version": "1.0.0"`
 - [ ] `package-lock.json`：開頭的兩個 `"version"`（第 3 行附近、`"packages"` → `""` 底下）都改成 `1.0.0`
 - [ ] `release-note.md`：`## unstaging, YYYY-MM-DD` 改成 `## v1.0.0 — YYYY-MM-DD`（日期是訂版當天）
+- [ ] `deployment/db/update_db.sql`：`-- 舊版本 -> unstaging` 改成 `-- 舊版本 -> 1.0.0`（沒有資料庫異動就沒有這段）
 
 ### 2-5 檢查 release-note.md
 

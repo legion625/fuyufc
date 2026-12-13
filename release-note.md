@@ -1,3 +1,48 @@
+<!--
+release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
+
+每個版本一段：## vX.Y.Z — YYYY-MM-DD，底下依需要使用以下區塊：
+
+【家長看得到】用家長看得懂的白話，不寫技術細節
+### ⚙️ 系統與功能 (Features)
+### 📱 介面與體驗 (UI / UX)
+### 🐛 錯誤修復 (Bug Fixes)
+### 📌 家長操作提醒
+
+【網站不顯示】建置時自動移除（規則在 vite.config.ts 的 HIDDEN_SECTIONS）
+### 🚀 部署 (Deployment)   部署時要處理的事，例如「執行 deployment/db/update_db.sql 的 0.2.2 -> 0.3.0 段落」、Edge Function 要重新部署、環境設定異動
+### 🔧 技術調整 (Infra)     家長感受不到的架構調整、重構、套件升級
+-->
+
+## unstaging, 2026-12-13
+
+### ⚙️ 系統與功能 (Features)
+- **網站正式搬到新網址**：https://fuyufc.onrender.com ，請改用新網址並更新書籤。舊網址 fuyufc.bolt.host 已經停止使用。
+
+### 📱 介面與體驗 (UI / UX)
+- 「更新紀錄」視窗的標題旁會顯示目前的網站版本，回報問題時可以一併告知。
+
+### 🚀 部署 (Deployment)
+- 本次沒有資料庫異動，`update_db.sql` 不需執行；Edge Function `team-auth` 程式碼未變，正式區不需重新部署
+- Render 的 Environment 不需調整（正式區不設定 `VITE_ENV_LABEL`，所以不會出現開發環境提示條）
+- 本機各環境設定檔（不進 Git，請自行備份）：`deployment/default/.env`（開發區）、`deployment/release/.env`（正式區）；兩者都要有 `SUPABASE_DB_HOST`，供匯出腳本使用
+
+### 🔧 技術調整 (Infra)
+- **區分開發區與正式區資料庫**：新增 Supabase 專案 `fuyufc-dev`（mtsqlqpdzrlopkfddvvq），原專案更名為 `fuyufc-release`（xxtovuzlehyhlggqrpuq）。切換環境時把 `deployment/<環境>/.env` 複製到根目錄 `.env`
+- **資料庫結構納入 Git**：新增 `deployment/db/`
+  - `create_stmt.sql`：完整結構（table、index、policy、function、trigger、grant），首份從 fuyufc-release 匯出，作為基準版本 v0.2.2
+  - `update_db.sql`：累積式異動 SQL，之後每個版本一段
+  - `export-schema.ps1`：用 pg_dump 匯出結構（`npm run db:export -- -Env default`，或右鍵執行）
+  - `seed.sql`：開發區假資料（2 支球隊、8 位球員、2 個盃賽、4 場比賽等），包在交易中執行
+  - bolt.new 時期的 migration 移到 `bolt-migrations/` 封存，不再執行
+- **Edge Function 部署腳本**：新增 `deployment/deploy-function.ps1`（`npm run fn:deploy -- -Env default`，或右鍵執行），使用 Supabase CLI 3.x，兩個環境部署前都要輸入 yes 確認；已用此腳本部署 `team-auth` 到 fuyufc-dev
+- **release-note**：`CHANGELOG.md` 更名為 `release-note.md`；`(Deployment)`、`(Infra)` 段落與 HTML 註解在建置時移除（`vite.config.ts`），不會出現在網站上；移除後沒有任何可見內容的版本，整個版本標題也一併略過
+- **版本號統一來源**：`package.json` 的 `name` 改為 `fuyufc`、`version` 為唯一的版本號來源，建置時寫入網站（`__APP_VERSION__`）；release-note 最新版本與 `package.json` 不一致時，建置會顯示警告
+- **開發環境提示條**：設定 `VITE_ENV_LABEL` 時，畫面頂端顯示黃色提示條（`EnvBanner.tsx`）
+- `.gitignore`：排除各環境 `.env`、比對用的匯出暫存檔、`supabase/.temp/`
+- 更新 `CLAUDE.md`（環境、資料庫異動流程、部署方式、寫入權限說明）與 `README.md`（網址改為 onrender.com）
+
+
 ## v0.2.2 — 2026-09-21
 ### ⚙️ 系統與功能 (Features)
 - **比賽外部影片連結(小齊許願)**：每場比賽現在可以掛多個外部影片連結了。

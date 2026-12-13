@@ -57,6 +57,12 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 
 資料表：`players`、`teams`、`player_team_memberships`、`tournaments`、`tournament_attendances`、`matches`、`match_performances`、`pk_kicks`、`match_videos`，以及完全鎖定（無 policy）的 `team_passwords`、`app_config`。
 
+`matches` 裡兩個從賽事複製來的欄位（登錄比賽時寫入），定義不同：
+
+- `matches.tournament`（賽事名稱）：一律等於所屬賽事的名稱，修改賽事名稱時由 trigger `sync_match_snapshot` 同步
+- `matches.location`（地點）：**比賽自己的地點**，預設沿用賽事地點；修改賽事地點時，只同步「仍等於賽事舊地點」的比賽，已經不同的保留。為將來「同一賽事各場地點不同」預留，不要改成直接讀賽事地點
+- 合併賽事（`merge_tournaments`）也遵守同樣的規則
+
 `deployment/db/`（概念同 hms 的 `deployment/db/`）：
 
 - `create_stmt.sql`：完整結構（table、index、constraint、function、trigger、policy、grant），**由 `export-schema.ps1` 匯出，不要手動修改**
@@ -64,6 +70,13 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 - `export-schema.ps1`：用 pg_dump（pgAdmin 附帶）匯出結構；可在檔案總管按右鍵「用 PowerShell 執行」，或 `npm run db:export -- -Env default`。連線資訊讀取 `deployment/<環境>/.env`，密碼執行時輸入，不存檔
 - `seed.sql`：開發環境假資料（未來測試用），建立在 `create_stmt.sql` 之上，只在重建開發區時執行；絕對不要在正式區執行
 - `bolt-migrations/`：bolt.new 時期的 migration，紀錄不完整，僅供參考，不要再執行
+
+`tests/db/`（概念同 hms 的 srcTest，不屬於部署）：資料庫函式的情境測試，一個函式一個 `<函式名稱>.test.sql`。
+
+- 每支測試自己建立需要的資料，不依賴 `seed.sql`；整個測試放在 DO 區塊的子交易裡，結尾一定丟出例外 rollback，不會留下任何資料
+- 在 `fuyufc-dev` 的 SQL Editor 整份執行：通過時顯示「全部通過」，失敗時顯示紅色錯誤並說明哪一項不符合預期
+- 修改資料庫函式時，同步更新或新增對應的測試
+- 為什麼不放 Supabase 官方慣例的 `supabase/tests/database/`：那個位置是給 `supabase test db` 用的，需要 pgTAP 格式、資料庫啟用 pgTAP 擴充套件，且本機要有 Docker；目前不採用。未來若改用 pgTAP，再把測試改寫並搬到 `supabase/tests/database/`
 
 資料庫異動流程：
 

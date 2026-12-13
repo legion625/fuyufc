@@ -273,7 +273,16 @@ function App() {
         />
       )}
       {adminOpen && (
-        <AdminPanel teams={teams} onClose={() => setAdminOpen(false)} />
+        <AdminPanel
+          teams={teams}
+          players={players}
+          onClose={() => setAdminOpen(false)}
+          onPlayersChanged={() => {
+            reloadPlayers();
+            reloadAll();
+          }}
+          onTournamentsChanged={reloadAll}
+        />
       )}
       {changelogOpen && (
         <ChangelogModal onClose={() => setChangelogOpen(false)} />

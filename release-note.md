@@ -14,13 +14,14 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 ### 🔧 技術調整 (Infra)     家長感受不到的架構調整、重構、套件升級
 -->
 
-## unstaging, 2026-12-13
+## v1.2.0 — 2026-12-13
 
 ### 📌 家長操作提醒
 - 刪除球員、刪除球隊改為需要輸入**總管密碼**（和刪除盃賽相同），避免誤刪。
 
 ### 🚀 部署 (Deployment)
-- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.1.0 -> unstaging` 段落（收緊 RLS policy 與資料庫函式的執行權限）
+- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.1.0 -> 1.2.0` 段落（收緊 RLS policy 與資料庫函式的執行權限）
+  - ⚠️ v1.1.0 沒有單獨部署：正式區要先執行 `1.0.0 -> 1.1.0` 段落（見 v1.1.0 的部署說明），再執行這段；Edge Function、網站部署一次即可
   - 驗證：用 anon key 直接 DELETE 比賽，REST API 仍回 204，但實際刪除 0 筆（RLS 是把資料濾掉而不是報錯），要確認資料還在
 - Edge Function `team-auth` 需重新部署（新增 `delete-player`、`delete-team` 動作）
   - ⚠️ 執行 SQL 後，舊版網站的「刪除球員」「刪除球隊」會失敗（改由 Edge Function 處理），請接著盡快部署新網站

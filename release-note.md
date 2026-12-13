@@ -14,7 +14,7 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 ### 🔧 技術調整 (Infra)     家長感受不到的架構調整、重構、套件升級
 -->
 
-## unstaging, 2026-12-13
+## v1.0.0, 2026-12-13
 
 ### ⚙️ 系統與功能 (Features)
 - **網站正式搬到新網址**：https://fuyufc.onrender.com ，請改用新網址並更新書籤。舊網址 fuyufc.bolt.host 已經停止使用。

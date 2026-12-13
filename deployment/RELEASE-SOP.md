@@ -27,6 +27,9 @@ Git 操作以 **Git Extensions** 為主；範例版本號以 `1.0.0` 表示，�
   npm.cmd run typecheck
   npm.cmd run build
   ```
+- npm.cmd run typecheck: 成功：只顯示一行 > tsc --noEmit -p tsconfig.app.json，接著回到提示字元，沒有其他訊息。
+- npm.cmd run build
+
 - [ ] `release-note.md` 的 `## unstaging, …` 底下已寫好這個分支做了什麼（開發時就該寫）
 
 ---

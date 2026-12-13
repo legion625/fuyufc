@@ -122,6 +122,22 @@ INSERT INTO tournament_attendances (tournament_id, player_id, attended)
 SELECT '00000000-0000-0000-0000-000000000201', id, true FROM players
 WHERE jersey_number IN (7, 10, 1, 5, 9, 11);
 
+-- 重複球員（測試「合併重複球員」用）：王小明被重複建立，第二筆沒有背號
+--   與 101 重疊：U8 所屬球隊（這筆是 inactive）、季軍賽 303 的表現、春季盃出席
+--   只有這筆有：比賽 302 的表現
+INSERT INTO players (id, name, jersey_number, jersey_name) VALUES
+  ('00000000-0000-0000-0000-000000000109', '王小明', NULL, NULL);
+
+INSERT INTO player_team_memberships (player_id, team_id, status)
+SELECT '00000000-0000-0000-0000-000000000109', id, 'inactive' FROM teams WHERE slug = 'u8';
+
+INSERT INTO match_performances (match_id, player_id, attended, played, goals, assists) VALUES
+  ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000109', true, true, 0, 1),
+  ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000109', true, false, 0, 1);
+
+INSERT INTO tournament_attendances (tournament_id, player_id, attended) VALUES
+  ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000109', true);
+
 -- 影片連結
 INSERT INTO match_videos (match_id, url, title) VALUES
   ('00000000-0000-0000-0000-000000000301', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', '測試影片');

@@ -65,6 +65,13 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 - `seed.sql`：開發環境假資料（未來測試用），建立在 `create_stmt.sql` 之上，只在重建開發區時執行；絕對不要在正式區執行
 - `bolt-migrations/`：bolt.new 時期的 migration，紀錄不完整，僅供參考，不要再執行
 
+`tests/db/`（概念同 hms 的 srcTest，不屬於部署）：資料庫函式的情境測試，一個函式一個 `<函式名稱>.test.sql`。
+
+- 每支測試自己建立需要的資料，不依賴 `seed.sql`；整個測試放在 DO 區塊的子交易裡，結尾一定丟出例外 rollback，不會留下任何資料
+- 在 `fuyufc-dev` 的 SQL Editor 整份執行：通過時顯示「全部通過」，失敗時顯示紅色錯誤並說明哪一項不符合預期
+- 修改資料庫函式時，同步更新或新增對應的測試
+- 為什麼不放 Supabase 官方慣例的 `supabase/tests/database/`：那個位置是給 `supabase test db` 用的，需要 pgTAP 格式、資料庫啟用 pgTAP 擴充套件，且本機要有 Docker；目前不採用。未來若改用 pgTAP，再把測試改寫並搬到 `supabase/tests/database/`
+
 資料庫異動流程：
 
 1. 開發時在 `update_db.sql` 新增該版本的段落，先在 `fuyufc-dev` 執行並測試

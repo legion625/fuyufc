@@ -14,6 +14,20 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 ### 🔧 技術調整 (Infra)     家長感受不到的架構調整、重構、套件升級
 -->
 
+## unstaging, 2026-12-13
+
+### ⚙️ 系統與功能 (Features)
+- **合併重複球員**：同一位球員不小心被建立兩次時，總管可以在「管理設定」把兩筆合併成一位，原本分散的比賽、盃賽出席、PK 紀錄都會歸到同一位球員身上。
+
+### 🚀 部署 (Deployment)
+- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.0.0 -> 1.1.0` 段落（新增函式 `merge_players`）
+- Edge Function `team-auth` 需重新部署（新增 `merge-players`、`verify-admin-password` 動作）
+- 注意順序：先執行 SQL、再部署 Edge Function、最後部署網站
+
+### 🔧 技術調整 (Infra)
+- `seed.sql` 新增一位重複的測試球員（王小明，無背號），用來測試合併功能
+- 新增 `tests/db/`：資料庫函式的情境測試，第一支是 `merge_players.test.sql`（測完自動還原，不留資料）
+
 ## v1.0.0, 2026-12-13
 
 ### ⚙️ 系統與功能 (Features)

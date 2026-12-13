@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import { Loader2, Settings, Shield, X } from 'lucide-react';
 import { setAdminPassword, setTeamPassword } from '@/lib/teamAuth';
-import type { Team } from '@/lib/types';
+import type { Player, Team } from '@/lib/types';
+import { MergePlayersSection } from '@/components/MergePlayersSection';
 
 export function AdminPanel({
   teams,
+  players,
   onClose,
+  onPlayersChanged,
 }: {
   teams: Team[];
+  players: Player[];
   onClose: () => void;
+  onPlayersChanged: () => void;
 }) {
   const [adminOld, setAdminOld] = useState('');
   const [adminNew, setAdminNew] = useState('');
@@ -95,7 +100,7 @@ export function AdminPanel({
             <Shield size={15} className="text-amber-400" /> 總管密碼
           </div>
           <p className="text-slate-500 text-xs mb-3">
-            總管密碼用於設定各球隊密碼。預設為
+            總管密碼用於設定各球隊密碼、合併重複球員。預設為
             <span className="text-amber-400 font-mono mx-1">admin</span>，建議盡快更改。
           </p>
           <div className="space-y-2 mb-3">
@@ -188,6 +193,14 @@ export function AdminPanel({
             )}
           </button>
         </section>
+
+        <MergePlayersSection
+          players={players}
+          teams={teams}
+          adminPassword={adminOld}
+          inputCls={inputCls}
+          onMerged={onPlayersChanged}
+        />
         </div>
       </div>
     </div>

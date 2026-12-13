@@ -281,6 +281,7 @@ function App() {
             reloadPlayers();
             reloadAll();
           }}
+          onTournamentsChanged={reloadAll}
         />
       )}
       {changelogOpen && (

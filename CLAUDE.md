@@ -57,6 +57,12 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 
 資料表：`players`、`teams`、`player_team_memberships`、`tournaments`、`tournament_attendances`、`matches`、`match_performances`、`pk_kicks`、`match_videos`，以及完全鎖定（無 policy）的 `team_passwords`、`app_config`。
 
+`matches` 裡兩個從賽事複製來的欄位（登錄比賽時寫入），定義不同：
+
+- `matches.tournament`（賽事名稱）：一律等於所屬賽事的名稱，修改賽事名稱時由 trigger `sync_match_snapshot` 同步
+- `matches.location`（地點）：**比賽自己的地點**，預設沿用賽事地點；修改賽事地點時，只同步「仍等於賽事舊地點」的比賽，已經不同的保留。為將來「同一賽事各場地點不同」預留，不要改成直接讀賽事地點
+- 合併賽事（`merge_tournaments`）也遵守同樣的規則
+
 `deployment/db/`（概念同 hms 的 `deployment/db/`）：
 
 - `create_stmt.sql`：完整結構（table、index、constraint、function、trigger、policy、grant），**由 `export-schema.ps1` 匯出，不要手動修改**

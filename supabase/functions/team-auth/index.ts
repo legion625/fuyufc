@@ -44,7 +44,8 @@ type Body = {
     | "delete-tournament"
     | "change-tournament-team"
     | "merge-players"
-    | "verify-admin-password";
+    | "verify-admin-password"
+    | "merge-tournaments";
   matchId?: string;
   tournamentId?: string;
   teamId?: string;
@@ -79,6 +80,8 @@ type Body = {
   playerId?: string;
   keepPlayerId?: string;
   removePlayerId?: string;
+  targetTournamentId?: string;
+  sourceTournamentId?: string;
 };
 
 Deno.serve(async (req: Request) => {
@@ -327,6 +330,22 @@ Deno.serve(async (req: Request) => {
         return json({ ok: false, error: "請選擇兩位不同的球員" }, 400);
       const { data, error } = await supabase.rpc("merge_players", {
         p_keep: keepPlayerId, p_remove: removePlayerId, p_admin_password: adminPassword,
+      });
+      if (error) return json({ ok: false, error: "合併失敗：" + error.message }, 500);
+      if (!data) return json({ ok: false, error: "總管密碼錯誤" }, 403);
+      return json({ ok: true });
+    }
+
+    // --- merge tournaments (requires admin password) ---
+    // 合併邏輯在資料庫函式 merge_tournaments（單一交易），這裡只負責轉呼叫
+    if (body.action === "merge-tournaments") {
+      const { targetTournamentId, sourceTournamentId, adminPassword } = body;
+      if (!targetTournamentId || !sourceTournamentId || !adminPassword)
+        return json({ ok: false, error: "缺少參數" }, 400);
+      if (targetTournamentId === sourceTournamentId)
+        return json({ ok: false, error: "請選擇兩個不同的賽事" }, 400);
+      const { data, error } = await supabase.rpc("merge_tournaments", {
+        p_target: targetTournamentId, p_source: sourceTournamentId, p_admin_password: adminPassword,
       });
       if (error) return json({ ok: false, error: "合併失敗：" + error.message }, 500);
       if (!data) return json({ ok: false, error: "總管密碼錯誤" }, 403);

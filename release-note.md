@@ -18,15 +18,21 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 
 ### ⚙️ 系統與功能 (Features)
 - **合併重複球員**：同一位球員不小心被建立兩次時，總管可以在「管理設定」把兩筆合併成一位，原本分散的比賽、盃賽出席、PK 紀錄都會歸到同一位球員身上。
+- **合併賽事**：同一個賽事不小心被建立兩次時，總管可以在「管理設定」把其中一個賽事的賽果與出席併入另一個，並刪除多出來的賽事。只能合併同一支球隊、且都沒有鎖定的賽事。
+
+### 🐛 錯誤修復 (Bug Fixes)
+- 修改賽事名稱或地點後，賽果卡片上的賽事名稱、地點仍顯示舊資料的問題已修正，現在會一起更新。
 
 ### 🚀 部署 (Deployment)
-- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.0.0 -> 1.1.0` 段落（新增函式 `merge_players`）
-- Edge Function `team-auth` 需重新部署（新增 `merge-players`、`verify-admin-password` 動作）
+- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.0.0 -> 1.1.0` 段落（新增函式 `merge_players`、`merge_tournaments`，trigger `sync_match_snapshot`）
+  - ⚠️ 這段最後有一次性資料修正，會把現有比賽的賽事名稱、地點對齊所屬賽事；執行前可先用段落內註解的 SELECT 查看會影響哪些比賽
+- Edge Function `team-auth` 需重新部署（新增 `merge-players`、`verify-admin-password`、`merge-tournaments` 動作）
 - 注意順序：先執行 SQL、再部署 Edge Function、最後部署網站
 
 ### 🔧 技術調整 (Infra)
-- `seed.sql` 新增一位重複的測試球員（王小明，無背號），用來測試合併功能
-- 新增 `tests/db/`：資料庫函式的情境測試，第一支是 `merge_players.test.sql`（測完自動還原，不留資料）
+- `seed.sql` 新增一位重複的測試球員（王小明，無背號）與一個重複的賽事（春季盃第二天），用來測試合併功能
+- 新增 `tests/db/`：資料庫函式的情境測試，`merge_players.test.sql`、`merge_tournaments.test.sql`、`sync_match_snapshot.test.sql`（測完自動還原，不留資料）
+- `matches.tournament`、`matches.location` 定義明確化：名稱一律跟著賽事；地點是比賽自己的地點，預設沿用賽事地點，只有沿用中的比賽會跟著賽事地點同步（為將來比賽可有不同地點預留）
 
 ## v1.0.0, 2026-12-13
 

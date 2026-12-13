@@ -122,6 +122,14 @@ export async function mergePlayers(
   return post({ action: 'merge-players', keepPlayerId, removePlayerId, adminPassword });
 }
 
+export async function mergeTournaments(
+  targetTournamentId: string,
+  sourceTournamentId: string,
+  adminPassword: string
+) {
+  return post({ action: 'merge-tournaments', targetTournamentId, sourceTournamentId, adminPassword });
+}
+
 export async function setTeamPassword(
   teamId: string,
   newPassword: string,

@@ -47,8 +47,10 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 - `src/lib/teamAuth.ts`：呼叫 Edge Function `team-auth` 的寫入動作。寫入分三種：
   - **新增**（比賽、球員、球隊等）：前端直接寫入 Supabase，靠 RLS policy 允許，不經 Edge Function、不需密碼
   - **修改**比賽、盃賽、盃賽出席：經 Edge Function，**不需密碼**（開放編輯）
-  - **刪除比賽**需球隊密碼；鎖定／刪除盃賽、更換盃賽球隊、設定密碼需總管密碼：皆經 Edge Function 驗證
+  - **刪除比賽**需球隊密碼；鎖定／刪除盃賽、更換盃賽球隊、刪除球員、刪除球隊、合併、設定密碼需總管密碼：皆經 Edge Function 驗證
   - 讀取則是前端直接查 Supabase
+  - 例外：球員、球隊的修改，以及球員所屬球隊的新增／修改／刪除，前端直接寫入（不需密碼）
+  - RLS 只開放上面「前端直接做」的動作給 anon；經 Edge Function 的動作在 RLS 是關閉的，Edge Function 用 service_role 不受限制。資料庫函式（`.rpc`）預設不開放給 anon，只給 service_role。新增需要密碼的寫入時，要走 Edge Function，不要放寬 RLS 或 GRANT 函式給 anon
 - `src/lib/types.ts`：資料型別定義
 - `src/lib/theme.tsx`：深色／淺色主題
 - 匯入專案模組可用 `@/` 別名（對應 `src/`）

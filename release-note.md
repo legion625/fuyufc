@@ -14,6 +14,22 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 ### 🔧 技術調整 (Infra)     家長感受不到的架構調整、重構、套件升級
 -->
 
+## unstaging, 2026-12-13
+
+### 📌 家長操作提醒
+- 刪除球員、刪除球隊改為需要輸入**總管密碼**（和刪除盃賽相同），避免誤刪。
+
+### 🚀 部署 (Deployment)
+- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.1.0 -> 1.2.0` 段落（收緊 RLS policy 與資料庫函式的執行權限）
+  - 驗證：用 anon key 直接 DELETE 比賽，REST API 仍回 204，但實際刪除 0 筆（RLS 是把資料濾掉而不是報錯），要確認資料還在
+- Edge Function `team-auth` 需重新部署（新增 `delete-player`、`delete-team` 動作）
+  - ⚠️ 執行 SQL 後，舊版網站的「刪除球員」「刪除球隊」會失敗（改由 Edge Function 處理），請接著盡快部署新網站
+- 注意順序：先執行 SQL、再部署 Edge Function、最後部署網站
+
+### 🔧 技術調整 (Infra)
+- **安全性：收緊 RLS**。前端公開的 anon key 不能再直接修改／刪除比賽與盃賽、刪除球員與球隊，也不能直接呼叫驗證密碼與管理用的資料庫函式（原本可用 REST API 繞過 Edge Function 的密碼檢查）；比賽與出席不能新增到已鎖定的盃賽
+- 刪除球員、刪除球隊改經 Edge Function，共用新的密碼確認視窗 `AdminDeleteModal`
+
 ## v1.1.0 — 2026-12-13
 
 ### ⚙️ 系統與功能 (Features)

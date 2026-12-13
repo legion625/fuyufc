@@ -14,6 +14,43 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 ### 🔧 技術調整 (Infra)     家長感受不到的架構調整、重構、套件升級
 -->
 
+## v1.2.0 — 2026-12-13
+
+### 📌 家長操作提醒
+- 刪除球員、刪除球隊改為需要輸入**總管密碼**（和刪除盃賽相同），避免誤刪。
+
+### 🚀 部署 (Deployment)
+- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.1.0 -> 1.2.0` 段落（收緊 RLS policy 與資料庫函式的執行權限）
+  - ⚠️ v1.1.0 沒有單獨部署：正式區要先執行 `1.0.0 -> 1.1.0` 段落（見 v1.1.0 的部署說明），再執行這段；Edge Function、網站部署一次即可
+  - 驗證：用 anon key 直接 DELETE 比賽，REST API 仍回 204，但實際刪除 0 筆（RLS 是把資料濾掉而不是報錯），要確認資料還在
+- Edge Function `team-auth` 需重新部署（新增 `delete-player`、`delete-team` 動作）
+  - ⚠️ 執行 SQL 後，舊版網站的「刪除球員」「刪除球隊」會失敗（改由 Edge Function 處理），請接著盡快部署新網站
+- 注意順序：先執行 SQL、再部署 Edge Function、最後部署網站
+
+### 🔧 技術調整 (Infra)
+- **安全性：收緊 RLS**。前端公開的 anon key 不能再直接修改／刪除比賽與盃賽、刪除球員與球隊，也不能直接呼叫驗證密碼與管理用的資料庫函式（原本可用 REST API 繞過 Edge Function 的密碼檢查）；比賽與出席不能新增到已鎖定的盃賽
+- 刪除球員、刪除球隊改經 Edge Function，共用新的密碼確認視窗 `AdminDeleteModal`
+
+## v1.1.0 — 2026-12-13
+
+### ⚙️ 系統與功能 (Features)
+- **合併重複球員**：同一位球員不小心被建立兩次時，總管可以在「管理設定」把兩筆合併成一位，原本分散的比賽、盃賽出席、PK 紀錄都會歸到同一位球員身上。
+- **合併賽事**：同一個賽事不小心被建立兩次時，總管可以在「管理設定」把其中一個賽事的賽果與出席併入另一個，並刪除多出來的賽事。只能合併同一支球隊、且都沒有鎖定的賽事。
+
+### 🐛 錯誤修復 (Bug Fixes)
+- 修改賽事名稱或地點後，賽果卡片上的賽事名稱、地點仍顯示舊資料的問題已修正，現在會一起更新。
+
+### 🚀 部署 (Deployment)
+- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.0.0 -> 1.1.0` 段落（新增函式 `merge_players`、`merge_tournaments`，trigger `sync_match_snapshot`）
+  - ⚠️ 這段最後有一次性資料修正，會把現有比賽的賽事名稱、地點對齊所屬賽事；執行前可先用段落內註解的 SELECT 查看會影響哪些比賽
+- Edge Function `team-auth` 需重新部署（新增 `merge-players`、`verify-admin-password`、`merge-tournaments` 動作）
+- 注意順序：先執行 SQL、再部署 Edge Function、最後部署網站
+
+### 🔧 技術調整 (Infra)
+- `seed.sql` 新增一位重複的測試球員（王小明，無背號）與一個重複的賽事（春季盃第二天），用來測試合併功能
+- 新增 `tests/db/`：資料庫函式的情境測試，`merge_players.test.sql`、`merge_tournaments.test.sql`、`sync_match_snapshot.test.sql`（測完自動還原，不留資料）
+- `matches.tournament`、`matches.location` 定義明確化：名稱一律跟著賽事；地點是比賽自己的地點，預設沿用賽事地點，只有沿用中的比賽會跟著賽事地點同步（為將來比賽可有不同地點預留）
+
 ## v1.0.0, 2026-12-13
 
 ### ⚙️ 系統與功能 (Features)

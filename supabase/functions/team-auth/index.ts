@@ -42,7 +42,12 @@ type Body = {
     | "set-tournament-attendance"
     | "set-tournament-frozen"
     | "delete-tournament"
-    | "change-tournament-team";
+    | "change-tournament-team"
+    | "merge-players"
+    | "verify-admin-password"
+    | "merge-tournaments"
+    | "delete-player"
+    | "delete-team";
   matchId?: string;
   tournamentId?: string;
   teamId?: string;
@@ -75,6 +80,10 @@ type Body = {
   playerName?: string;
   playerJersey?: number | null;
   playerId?: string;
+  keepPlayerId?: string;
+  removePlayerId?: string;
+  targetTournamentId?: string;
+  sourceTournamentId?: string;
 };
 
 Deno.serve(async (req: Request) => {
@@ -301,6 +310,75 @@ Deno.serve(async (req: Request) => {
       }
       if (attErr) return json({ ok: false, error: "清理出席紀錄失敗：" + attErr.message }, 500);
 
+      return json({ ok: true });
+    }
+
+    // --- verify admin password only (for UI pre-check; real actions verify again) ---
+    if (body.action === "verify-admin-password") {
+      const { adminPassword } = body;
+      if (!adminPassword) return json({ ok: false, error: "請輸入總管密碼" }, 400);
+      const { data: valid } = await supabase.rpc("verify_admin_password", { p_password: adminPassword });
+      if (!valid) return json({ ok: false, error: "總管密碼錯誤" }, 403);
+      return json({ ok: true });
+    }
+
+    // --- merge duplicate players (requires admin password) ---
+    // 合併邏輯在資料庫函式 merge_players（單一交易），這裡只負責轉呼叫
+    if (body.action === "merge-players") {
+      const { keepPlayerId, removePlayerId, adminPassword } = body;
+      if (!keepPlayerId || !removePlayerId || !adminPassword)
+        return json({ ok: false, error: "缺少參數" }, 400);
+      if (keepPlayerId === removePlayerId)
+        return json({ ok: false, error: "請選擇兩位不同的球員" }, 400);
+      const { data, error } = await supabase.rpc("merge_players", {
+        p_keep: keepPlayerId, p_remove: removePlayerId, p_admin_password: adminPassword,
+      });
+      if (error) return json({ ok: false, error: "合併失敗：" + error.message }, 500);
+      if (!data) return json({ ok: false, error: "總管密碼錯誤" }, 403);
+      return json({ ok: true });
+    }
+
+    // --- merge tournaments (requires admin password) ---
+    // 合併邏輯在資料庫函式 merge_tournaments（單一交易），這裡只負責轉呼叫
+    if (body.action === "merge-tournaments") {
+      const { targetTournamentId, sourceTournamentId, adminPassword } = body;
+      if (!targetTournamentId || !sourceTournamentId || !adminPassword)
+        return json({ ok: false, error: "缺少參數" }, 400);
+      if (targetTournamentId === sourceTournamentId)
+        return json({ ok: false, error: "請選擇兩個不同的賽事" }, 400);
+      const { data, error } = await supabase.rpc("merge_tournaments", {
+        p_target: targetTournamentId, p_source: sourceTournamentId, p_admin_password: adminPassword,
+      });
+      if (error) return json({ ok: false, error: "合併失敗：" + error.message }, 500);
+      if (!data) return json({ ok: false, error: "總管密碼錯誤" }, 403);
+      return json({ ok: true });
+    }
+
+    // --- delete player (requires admin password) ---
+    // 資料庫會連帶刪除此球員的比賽表現、盃賽出席、所屬球隊（ON DELETE CASCADE）
+    if (body.action === "delete-player") {
+      const { playerId, adminPassword } = body;
+      if (!playerId || !adminPassword) return json({ ok: false, error: "缺少參數" }, 400);
+      const { data: valid } = await supabase.rpc("verify_admin_password", { p_password: adminPassword });
+      if (!valid) return json({ ok: false, error: "總管密碼錯誤" }, 403);
+      const { error } = await supabase.from("players").delete().eq("id", playerId);
+      if (error) return json({ ok: false, error: "刪除失敗：" + error.message }, 500);
+      return json({ ok: true });
+    }
+
+    // --- delete team (requires admin password) ---
+    // 資料庫會連帶刪除此球隊的盃賽（含出席）、球員關聯；有比賽紀錄的球隊會因外鍵而無法刪除
+    if (body.action === "delete-team") {
+      const { teamId, adminPassword } = body;
+      if (!teamId || !adminPassword) return json({ ok: false, error: "缺少參數" }, 400);
+      const { data: valid } = await supabase.rpc("verify_admin_password", { p_password: adminPassword });
+      if (!valid) return json({ ok: false, error: "總管密碼錯誤" }, 403);
+      const { count } = await supabase
+        .from("matches").select("id", { count: "exact", head: true }).eq("team_id", teamId);
+      if (count && count > 0)
+        return json({ ok: false, error: `此球隊還有 ${count} 場比賽紀錄，無法刪除` }, 409);
+      const { error } = await supabase.from("teams").delete().eq("id", teamId);
+      if (error) return json({ ok: false, error: "刪除失敗：" + error.message }, 500);
       return json({ ok: true });
     }
 

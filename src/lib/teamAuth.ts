@@ -109,6 +109,35 @@ export async function changeTournamentTeam(
   return post({ action: 'change-tournament-team', tournamentId, teamId, adminPassword });
 }
 
+/** 只驗證總管密碼，供畫面在執行前先檢查；實際動作在伺服器端仍會再驗證一次 */
+export async function verifyAdminPassword(adminPassword: string) {
+  return post({ action: 'verify-admin-password', adminPassword });
+}
+
+export async function mergePlayers(
+  keepPlayerId: string,
+  removePlayerId: string,
+  adminPassword: string
+) {
+  return post({ action: 'merge-players', keepPlayerId, removePlayerId, adminPassword });
+}
+
+export async function mergeTournaments(
+  targetTournamentId: string,
+  sourceTournamentId: string,
+  adminPassword: string
+) {
+  return post({ action: 'merge-tournaments', targetTournamentId, sourceTournamentId, adminPassword });
+}
+
+export async function deletePlayer(playerId: string, adminPassword: string) {
+  return post({ action: 'delete-player', playerId, adminPassword });
+}
+
+export async function deleteTeam(teamId: string, adminPassword: string) {
+  return post({ action: 'delete-team', teamId, adminPassword });
+}
+
 export async function setTeamPassword(
   teamId: string,
   newPassword: string,

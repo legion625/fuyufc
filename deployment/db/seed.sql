@@ -122,6 +122,41 @@ INSERT INTO tournament_attendances (tournament_id, player_id, attended)
 SELECT '00000000-0000-0000-0000-000000000201', id, true FROM players
 WHERE jersey_number IN (7, 10, 1, 5, 9, 11);
 
+-- 重複賽事（測試「合併賽事」用）：測試春季盃第二天被另外建立成一個賽事
+--   有 1 場比賽、2 筆出席（王小明與春季盃重疊、林小安未出席）
+INSERT INTO tournaments (id, name, type, team_id, start_date, end_date, location)
+SELECT '00000000-0000-0000-0000-000000000203', '春季盃第二天', 'cup', id,
+       '2026-10-06', '2026-10-06', '測試運動公園'
+FROM teams WHERE slug = 'u8';
+
+INSERT INTO matches (id, match_date, tournament, location, opponent, our_score, opp_score, team_id, tournament_id, stage)
+SELECT '00000000-0000-0000-0000-000000000305', '2026-10-06', '春季盃第二天', '測試運動公園', '火焰少年', 1, 0,
+       id, '00000000-0000-0000-0000-000000000203', 0
+FROM teams WHERE slug = 'u8';
+
+INSERT INTO match_performances (match_id, player_id, attended, played, goals, assists) VALUES
+  ('00000000-0000-0000-0000-000000000305', '00000000-0000-0000-0000-000000000101', true, true, 1, 0);
+
+INSERT INTO tournament_attendances (tournament_id, player_id, attended) VALUES
+  ('00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000101', true),
+  ('00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000104', false);
+
+-- 重複球員（測試「合併重複球員」用）：王小明被重複建立，第二筆沒有背號
+--   與 101 重疊：U8 所屬球隊（這筆是 inactive）、季軍賽 303 的表現、春季盃出席
+--   只有這筆有：比賽 302 的表現
+INSERT INTO players (id, name, jersey_number, jersey_name) VALUES
+  ('00000000-0000-0000-0000-000000000109', '王小明', NULL, NULL);
+
+INSERT INTO player_team_memberships (player_id, team_id, status)
+SELECT '00000000-0000-0000-0000-000000000109', id, 'inactive' FROM teams WHERE slug = 'u8';
+
+INSERT INTO match_performances (match_id, player_id, attended, played, goals, assists) VALUES
+  ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000109', true, true, 0, 1),
+  ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000109', true, false, 0, 1);
+
+INSERT INTO tournament_attendances (tournament_id, player_id, attended) VALUES
+  ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000109', true);
+
 -- 影片連結
 INSERT INTO match_videos (match_id, url, title) VALUES
   ('00000000-0000-0000-0000-000000000301', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', '測試影片');

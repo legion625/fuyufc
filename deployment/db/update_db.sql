@@ -232,7 +232,7 @@ WHERE m.tournament_id = t.id
   AND (m.tournament IS DISTINCT FROM t.name OR m.location IS DISTINCT FROM COALESCE(t.location, ''));
 
 -- ============================================================
--- 1.1.0 -> 1.2.0（版號訂版時確定）
+-- 1.1.0 -> unstaging
 -- 收緊 RLS：需要密碼或只經 Edge Function 的寫入，前端公開的 anon key 不能直接做
 --   背景：原本各表的 policy 對 anon 全開（USING (true)），用 REST API 直接
 --         DELETE /rest/v1/matches?id=eq... 就能繞過 Edge Function 的密碼檢查。

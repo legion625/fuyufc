@@ -20,7 +20,7 @@ release-note.md 寫作規則（這段是 HTML 註解，網站上不會顯示）
 - 刪除球員、刪除球隊改為需要輸入**總管密碼**（和刪除盃賽相同），避免誤刪。
 
 ### 🚀 部署 (Deployment)
-- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.1.0 -> 1.2.0` 段落（收緊 RLS policy 與資料庫函式的執行權限）
+- 資料庫：執行 `deployment/db/update_db.sql` 的 `1.1.0 -> unstaging` 段落（收緊 RLS policy 與資料庫函式的執行權限）
   - 驗證：用 anon key 直接 DELETE 比賽，REST API 仍回 204，但實際刪除 0 筆（RLS 是把資料濾掉而不是報錯），要確認資料還在
 - Edge Function `team-auth` 需重新部署（新增 `delete-player`、`delete-team` 動作）
   - ⚠️ 執行 SQL 後，舊版網站的「刪除球員」「刪除球隊」會失敗（改由 Edge Function 處理），請接著盡快部署新網站

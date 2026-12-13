@@ -68,7 +68,7 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 `deployment/db/`（概念同 hms 的 `deployment/db/`）：
 
 - `create_stmt.sql`：完整結構（table、index、constraint、function、trigger、policy、grant），**由 `export-schema.ps1` 匯出，不要手動修改**
-- `update_db.sql`：累積式異動 SQL，每個版本一段，以 `-- 舊版本 -> 新版本` 開頭
+- `update_db.sql`：累積式異動 SQL，每個版本一段，以 `-- 舊版本 -> 新版本` 開頭；**還沒訂版的段落一律寫 `-- 舊版本 -> unstaging`，不要預先猜新版號**（同 `release-note.md` 的 `## unstaging`），訂版時才改成實際版號
 - `export-schema.ps1`：用 pg_dump（pgAdmin 附帶）匯出結構；可在檔案總管按右鍵「用 PowerShell 執行」，或 `npm run db:export -- -Env default`。連線資訊讀取 `deployment/<環境>/.env`，密碼執行時輸入，不存檔
 - `seed.sql`：開發環境假資料（未來測試用），建立在 `create_stmt.sql` 之上，只在重建開發區時執行；絕對不要在正式區執行
 - `bolt-migrations/`：bolt.new 時期的 migration，紀錄不完整，僅供參考，不要再執行

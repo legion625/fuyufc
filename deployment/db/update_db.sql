@@ -230,3 +230,94 @@ SET tournament = t.name,
 FROM public.tournaments t
 WHERE m.tournament_id = t.id
   AND (m.tournament IS DISTINCT FROM t.name OR m.location IS DISTINCT FROM COALESCE(t.location, ''));
+
+-- ============================================================
+-- 1.1.0 -> unstaging
+-- 收緊 RLS：需要密碼或只經 Edge Function 的寫入，前端公開的 anon key 不能直接做
+--   背景：原本各表的 policy 對 anon 全開（USING (true)），用 REST API 直接
+--         DELETE /rest/v1/matches?id=eq... 就能繞過 Edge Function 的密碼檢查。
+--   Edge Function 用 service_role 連線，不受 RLS 限制；SECURITY DEFINER 函式以擁有者 postgres 執行，
+--   資料表沒有 FORCE ROW LEVEL SECURITY，也不受限制。所以以下調整只影響「前端直接寫入」。
+--
+--   前端仍可直接做的事（調整後）：
+--     讀取：全部資料表
+--     新增：比賽（含表現、PK、影片）、盃賽、盃賽出席、球員、球隊、球員所屬球隊
+--           比賽與出席不能加到已鎖定的盃賽；新增的盃賽不能直接是鎖定狀態
+--     修改：球員、球隊、球員所屬球隊；盃賽出席只能改成「出席」且盃賽未鎖定（點名頁的 upsert 需要）
+--     刪除：球員所屬球隊（球隊頁移除隊員）
+--   改經 Edge Function：比賽、盃賽的修改與刪除（原本就是）、刪除球員、刪除球隊（新增，需總管密碼）
+-- ------------------------------------------------------------
+
+-- 1. 拿掉 anon 的刪除權限
+DROP POLICY IF EXISTS anon_delete_matches      ON public.matches;
+DROP POLICY IF EXISTS anon_delete_performances ON public.match_performances;
+DROP POLICY IF EXISTS anon_delete_pk_kicks     ON public.pk_kicks;
+DROP POLICY IF EXISTS anon_delete_match_videos ON public.match_videos;
+DROP POLICY IF EXISTS anon_delete_tournaments  ON public.tournaments;
+DROP POLICY IF EXISTS anon_delete_t_att        ON public.tournament_attendances;
+DROP POLICY IF EXISTS anon_delete_players      ON public.players;
+DROP POLICY IF EXISTS anon_delete_teams        ON public.teams;
+
+-- 2. 拿掉 anon 的修改權限
+DROP POLICY IF EXISTS anon_update_matches      ON public.matches;
+DROP POLICY IF EXISTS anon_update_performances ON public.match_performances;
+DROP POLICY IF EXISTS anon_update_pk_kicks     ON public.pk_kicks;
+DROP POLICY IF EXISTS anon_update_match_videos ON public.match_videos;
+DROP POLICY IF EXISTS anon_update_tournaments  ON public.tournaments;
+
+-- 3. 盃賽出席：只能改成「出席」，且盃賽未鎖定（出席點名頁、登錄比賽用 upsert，衝突時會走 UPDATE）
+DROP POLICY IF EXISTS anon_update_t_att ON public.tournament_attendances;
+CREATE POLICY anon_update_t_att ON public.tournament_attendances FOR UPDATE TO authenticated, anon
+  USING (NOT EXISTS (SELECT 1 FROM public.tournaments t WHERE t.id = tournament_attendances.tournament_id AND t.frozen))
+  WITH CHECK (attended = true
+              AND NOT EXISTS (SELECT 1 FROM public.tournaments t WHERE t.id = tournament_attendances.tournament_id AND t.frozen));
+
+-- 4. 新增時檢查盃賽未鎖定
+DROP POLICY IF EXISTS anon_insert_t_att ON public.tournament_attendances;
+CREATE POLICY anon_insert_t_att ON public.tournament_attendances FOR INSERT TO authenticated, anon
+  WITH CHECK (NOT EXISTS (SELECT 1 FROM public.tournaments t WHERE t.id = tournament_attendances.tournament_id AND t.frozen));
+
+DROP POLICY IF EXISTS anon_insert_matches ON public.matches;
+CREATE POLICY anon_insert_matches ON public.matches FOR INSERT TO authenticated, anon
+  WITH CHECK (matches.tournament_id IS NULL
+              OR NOT EXISTS (SELECT 1 FROM public.tournaments t WHERE t.id = matches.tournament_id AND t.frozen));
+
+DROP POLICY IF EXISTS anon_insert_performances ON public.match_performances;
+CREATE POLICY anon_insert_performances ON public.match_performances FOR INSERT TO authenticated, anon
+  WITH CHECK (NOT EXISTS (SELECT 1 FROM public.matches m JOIN public.tournaments t ON t.id = m.tournament_id
+                          WHERE m.id = match_performances.match_id AND t.frozen));
+
+DROP POLICY IF EXISTS anon_insert_pk_kicks ON public.pk_kicks;
+CREATE POLICY anon_insert_pk_kicks ON public.pk_kicks FOR INSERT TO authenticated, anon
+  WITH CHECK (NOT EXISTS (SELECT 1 FROM public.matches m JOIN public.tournaments t ON t.id = m.tournament_id
+                          WHERE m.id = pk_kicks.match_id AND t.frozen));
+
+DROP POLICY IF EXISTS anon_insert_match_videos ON public.match_videos;
+CREATE POLICY anon_insert_match_videos ON public.match_videos FOR INSERT TO authenticated, anon
+  WITH CHECK (NOT EXISTS (SELECT 1 FROM public.matches m JOIN public.tournaments t ON t.id = m.tournament_id
+                          WHERE m.id = match_videos.match_id AND t.frozen));
+
+DROP POLICY IF EXISTS anon_insert_tournaments ON public.tournaments;
+CREATE POLICY anon_insert_tournaments ON public.tournaments FOR INSERT TO authenticated, anon
+  WITH CHECK (frozen IS NOT TRUE);
+
+-- 5. 驗證密碼、管理用的函式只給 Edge Function（service_role）呼叫
+--    前端沒有直接呼叫任何資料庫函式（.rpc）。不收回的話，可以直接打 /rest/v1/rpc/verify_admin_password 無限次猜密碼。
+--    PostgreSQL 預設把函式的 EXECUTE 給 PUBLIC，所以 PUBLIC 也要收回。
+REVOKE EXECUTE ON FUNCTION public.verify_admin_password(text)                        FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.verify_team_password(uuid, text)                   FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.set_admin_password(text, text)                     FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.set_team_password(uuid, text, text)                FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.set_tournament_frozen(uuid, boolean, text)         FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.merge_players(uuid, uuid, text)                    FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.merge_tournaments(uuid, uuid, text)                FROM PUBLIC, anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.verify_admin_password(text)                        TO service_role;
+GRANT  EXECUTE ON FUNCTION public.verify_team_password(uuid, text)                   TO service_role;
+GRANT  EXECUTE ON FUNCTION public.set_admin_password(text, text)                     TO service_role;
+GRANT  EXECUTE ON FUNCTION public.set_team_password(uuid, text, text)                TO service_role;
+GRANT  EXECUTE ON FUNCTION public.set_tournament_frozen(uuid, boolean, text)         TO service_role;
+GRANT  EXECUTE ON FUNCTION public.merge_players(uuid, uuid, text)                    TO service_role;
+GRANT  EXECUTE ON FUNCTION public.merge_tournaments(uuid, uuid, text)                TO service_role;
+
+-- 6. 之後新建的函式預設不給 anon／authenticated 執行（要開放給前端時再個別 GRANT）
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;

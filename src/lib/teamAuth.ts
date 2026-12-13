@@ -130,6 +130,14 @@ export async function mergeTournaments(
   return post({ action: 'merge-tournaments', targetTournamentId, sourceTournamentId, adminPassword });
 }
 
+export async function deletePlayer(playerId: string, adminPassword: string) {
+  return post({ action: 'delete-player', playerId, adminPassword });
+}
+
+export async function deleteTeam(teamId: string, adminPassword: string) {
+  return post({ action: 'delete-team', teamId, adminPassword });
+}
+
 export async function setTeamPassword(
   teamId: string,
   newPassword: string,

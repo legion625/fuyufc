@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Loader2, Pencil, Plus, Shield, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { deletePlayer } from '@/lib/teamAuth';
+import { AdminDeleteModal } from '@/components/AdminDeleteModal';
 import type { Player, Team } from '@/lib/types';
 
 export function PlayerManagement({
@@ -18,6 +20,7 @@ export function PlayerManagement({
 }) {
   const [editing, setEditing] = useState<Player | null>(null);
   const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<Player | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedTeams, setSelectedTeams] = useState<Set<string>>(new Set());
 
@@ -178,7 +181,7 @@ export function PlayerManagement({
                   <Pencil size={15} />
                 </button>
                 <button
-                  onClick={() => handleDelete(p, onReload)}
+                  onClick={() => setDeleting(p)}
                   className="text-rose-400/60 active:scale-90 transition-transform p-2"
                   aria-label="刪除"
                 >
@@ -201,6 +204,15 @@ export function PlayerManagement({
           }}
         />
       )}
+      {deleting && (
+        <AdminDeleteModal
+          title="刪除球員"
+          message={`確定刪除球員「${deleting.name}」？相關的比賽表現、盃賽出席紀錄也會一併刪除。`}
+          onConfirm={(pwd) => deletePlayer(deleting.id, pwd)}
+          onClose={() => setDeleting(null)}
+          onDeleted={onReload}
+        />
+      )}
       {editing && (
         <PlayerEditModal
           player={editing}
@@ -214,16 +226,6 @@ export function PlayerManagement({
       )}
     </div>
   );
-}
-
-async function handleDelete(p: Player, onReload: () => void) {
-  if (!confirm(`確定刪除球員「${p.name}」？相關的比賽表現紀錄也會一併刪除。`)) return;
-  const { error } = await supabase.from('players').delete().eq('id', p.id);
-  if (error) {
-    alert('刪除失敗：' + error.message);
-    return;
-  }
-  onReload();
 }
 
 function PlayerEditModal({

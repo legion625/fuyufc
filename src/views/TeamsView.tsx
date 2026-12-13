@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { deleteTeam } from '@/lib/teamAuth';
+import { AdminDeleteModal } from '@/components/AdminDeleteModal';
 import type { Player, PlayerMembership, Team } from '@/lib/types';
 import { KIT_COLOR_PRESETS } from '@/lib/types';
 import { PlayerName } from '@/components/PlayerName';
@@ -37,6 +39,7 @@ export function TeamsView({
   const [expandedTeam, setExpandedTeam] = useState<string | null>(null);
   const [memCounts, setMemCounts] = useState<Record<string, number>>({});
   const [renameTarget, setRenameTarget] = useState<Team | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Team | null>(null);
 
   useEffect(() => {
     async function loadCounts() {
@@ -77,21 +80,6 @@ export function TeamsView({
     }
   }
 
-  async function deleteTeam(team: Team) {
-    if (
-      !confirm(
-        `確定刪除球隊「${team.name}」？此球隊的球員關聯會一併移除，但球員資料和比賽紀錄不受影響。`
-      )
-    )
-      return;
-    const { error } = await supabase.from('teams').delete().eq('id', team.id);
-    if (error) {
-      alert('刪除失敗：' + error.message);
-      return;
-    }
-    onReloadTeams();
-    onReloadPlayers();
-  }
 
   return (
     <div className="space-y-4">
@@ -173,13 +161,25 @@ export function TeamsView({
               }
               onReloadPlayers={onReloadPlayers}
               onReloadTeams={onReloadTeams}
-              onDelete={() => deleteTeam(team)}
+              onDelete={() => setDeleteTarget(team)}
               onRename={() => setRenameTarget(team)}
             />
           ))}
         </div>
       )}
 
+      {deleteTarget && (
+        <AdminDeleteModal
+          title="刪除球隊"
+          message={`確定刪除球隊「${deleteTarget.name}」？此球隊的球員關聯、盃賽與出席紀錄會一併刪除（球員資料不受影響；還有比賽紀錄的球隊無法刪除）。`}
+          onConfirm={(pwd) => deleteTeam(deleteTarget.id, pwd)}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={() => {
+            onReloadTeams();
+            onReloadPlayers();
+          }}
+        />
+      )}
       {renameTarget && (
         <RenameTeamModal
           team={renameTarget}

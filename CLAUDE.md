@@ -47,8 +47,10 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 - `src/lib/teamAuth.ts`：呼叫 Edge Function `team-auth` 的寫入動作。寫入分三種：
   - **新增**（比賽、球員、球隊等）：前端直接寫入 Supabase，靠 RLS policy 允許，不經 Edge Function、不需密碼
   - **修改**比賽、盃賽、盃賽出席：經 Edge Function，**不需密碼**（開放編輯）
-  - **刪除比賽**需球隊密碼；鎖定／刪除盃賽、更換盃賽球隊、設定密碼需總管密碼：皆經 Edge Function 驗證
+  - **刪除比賽**需球隊密碼；鎖定／刪除盃賽、更換盃賽球隊、刪除球員、刪除球隊、合併、設定密碼需總管密碼：皆經 Edge Function 驗證
   - 讀取則是前端直接查 Supabase
+  - 例外：球員、球隊的修改，以及球員所屬球隊的新增／修改／刪除，前端直接寫入（不需密碼）
+  - RLS 只開放上面「前端直接做」的動作給 anon；經 Edge Function 的動作在 RLS 是關閉的，Edge Function 用 service_role 不受限制。資料庫函式（`.rpc`）預設不開放給 anon，只給 service_role。新增需要密碼的寫入時，要走 Edge Function，不要放寬 RLS 或 GRANT 函式給 anon
 - `src/lib/types.ts`：資料型別定義
 - `src/lib/theme.tsx`：深色／淺色主題
 - 匯入專案模組可用 `@/` 別名（對應 `src/`）
@@ -66,7 +68,7 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 `deployment/db/`（概念同 hms 的 `deployment/db/`）：
 
 - `create_stmt.sql`：完整結構（table、index、constraint、function、trigger、policy、grant），**由 `export-schema.ps1` 匯出，不要手動修改**
-- `update_db.sql`：累積式異動 SQL，每個版本一段，以 `-- 舊版本 -> 新版本` 開頭
+- `update_db.sql`：累積式異動 SQL，每個版本一段，以 `-- 舊版本 -> 新版本` 開頭；**還沒訂版的段落一律寫 `-- 舊版本 -> unstaging`，不要預先猜新版號**（同 `release-note.md` 的 `## unstaging`），訂版時才改成實際版號
 - `export-schema.ps1`：用 pg_dump（pgAdmin 附帶）匯出結構；可在檔案總管按右鍵「用 PowerShell 執行」，或 `npm run db:export -- -Env default`。連線資訊讀取 `deployment/<環境>/.env`，密碼執行時輸入，不存檔
 - `seed.sql`：開發環境假資料（未來測試用），建立在 `create_stmt.sql` 之上，只在重建開發區時執行；絕對不要在正式區執行
 - `bolt-migrations/`：bolt.new 時期的 migration，紀錄不完整，僅供參考，不要再執行

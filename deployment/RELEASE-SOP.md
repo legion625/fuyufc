@@ -4,32 +4,58 @@
 Git 操作以 **Git Extensions** 為主；範例版本號以 `1.0.0` 表示，請換成實際版號。
 
 ```
-開發分支（dev_mh…）──合併──► master ──打 tag version/x.y.z──► 合併 ──► release_render ──push──► Render 自動部署
-        ①準備                    ②訂版                                    ③部署                    ④確認
+開發分支 A ─┐
+開發分支 B ─┼─合併─► master ─► 決定版號、訂版 commit、打 tag ─► 合併 ─► release_render ─push─► Render 自動部署
+開發分支 C ─┘
+   ①準備                        ②訂版                                    ③部署                      ④確認
 ```
 
 | 名詞 | 意思 |
 |---|---|
-| 訂版 | 決定版號、整理 release-note，合併到 `master` 並打 tag。這時正式網站還沒有變 |
+| 訂版 | 在 `master` 上決定這次要併入哪些開發分支，合併後再決定版號、整理 release-note、打 tag。這時正式網站還沒有變 |
 | 部署 | 把 `master` 合併到 `release_render` 並 push，Render 自動建置後，正式網站才會更新 |
 
 ---
 
-## ① 準備（在開發分支上）
+## ① 準備（在每個要併入的開發分支上）
 
-### 1-1 確認環境與程式
+開發分支**不改版號**。版號要等 master 決定併入哪些分支之後才知道。
 
-- [ ] 目前在**開發分支**（Git Extensions 視窗上方顯示的分支名稱）
-- [ ] 所有改動都已 commit，沒有遺漏的檔案
+- [ ] 改動都已 commit，沒有遺漏的檔案
 - [ ] 在專案資料夾執行，兩個都沒有錯誤：
   ```
   npm.cmd run typecheck
   npm.cmd run build
   ```
+- [ ] `release-note.md` 的 `## unstaging, …` 底下已寫好這個分支做了什麼（開發時就該寫）
 
-### 1-2 決定版號
+---
 
-格式 `主版本.次版本.修訂`：
+## ② 訂版（在 master 上）
+
+### 2-1 合併開發分支到 master
+
+1. 工具列的分支下拉選單（或 **Commands → Checkout branch**）→ 切換到 **`master`**
+2. 決定這次要併入哪些開發分支（可以不只一個）
+3. 每個分支各做一次：**Commands → Merge branches** → 選開發分支 → **Merge**
+   - 每次合併會在 master 上產生一個合併 commit
+4. 有衝突的話先停下來處理（或找 Claude 協助），不要硬合
+
+> **多個分支時，`release-note.md` 幾乎一定會衝突**：每個分支都在同一個 `## unstaging` 段落底下加了內容。處理方式是**兩邊都保留**，把同類的項目放在同一個 `###` 段落下，只留一個 `## unstaging` 標題。
+
+### 2-2 確認合併後的程式
+
+各分支單獨沒問題，合在一起不一定沒問題，所以在 master 上再檢查一次：
+
+- [ ] 執行，兩個都沒有錯誤：
+  ```
+  npm.cmd run typecheck
+  npm.cmd run build
+  ```
+
+### 2-3 決定版號
+
+看合併進來的內容決定。格式 `主版本.次版本.修訂`：
 
 | 改動 | 加哪一碼 | 例子 |
 |---|---|---|
@@ -37,35 +63,28 @@ Git 操作以 **Git Extensions** 為主；範例版本號以 `1.0.0` 表示，�
 | 新功能 | 次版本 | 1.0.0 → 1.**1**.0 |
 | 只有錯誤修正或技術調整 | 修訂 | 1.1.0 → 1.1.**1** |
 
-### 1-3 修改版號（兩個檔案，三個地方）
+多個分支一起併入時，以**最大的那一項**為準（例如一個修 bug、一個加新功能 → 加次版本）。
+
+### 2-4 修改版號（兩個檔案，三個地方）
 
 - [ ] `package.json`：`"version": "1.0.0"`
 - [ ] `package-lock.json`：開頭的兩個 `"version"`（第 3 行附近、`"packages"` → `""` 底下）都改成 `1.0.0`
 - [ ] `release-note.md`：`## unstaging, YYYY-MM-DD` 改成 `## v1.0.0 — YYYY-MM-DD`（日期是訂版當天）
 
-### 1-4 檢查 release-note.md
+### 2-5 檢查 release-note.md
 
+- [ ] 各分支的內容都在，沒有在解衝突時漏掉
 - [ ] 家長看得到的段落（Features、UI/UX、Bug Fixes、家長操作提醒）用家長看得懂的話寫，沒有技術名詞
-- [ ] `### 🚀 部署 (Deployment)` 寫清楚這次要做的事：要不要執行 `update_db.sql`、要不要重新部署 Edge Function、要不要改 Render 的環境設定
+- [ ] `### 🚀 部署 (Deployment)` 寫清楚這次要做的事：要不要執行 `update_db.sql`、要不要重新部署 Edge Function、要不要改 Render 的環境設定（多個分支的資料庫異動要合併成同一個版本段落 `-- 舊版本 -> 1.0.0`）
 - [ ] 再執行一次 `npm.cmd run build`，**不能出現「版本號不一致」警告**
 
-### 1-5 Commit
+### 2-6 訂版 commit
 
-- [ ] Git Extensions → **Commit**，訊息：`訂版 1.0.0`
+- [ ] Git Extensions → **Commit**（在 master 上），訊息：`訂版 1.0.0`
 
----
+### 2-7 打 tag
 
-## ② 訂版（合併到 master，打 tag）
-
-### 2-1 合併到 master
-
-1. 工具列的分支下拉選單（或 **Commands → Checkout branch**）→ 切換到 **`master`**
-2. **Commands → Merge branches** → 選開發分支 → **Merge**
-3. 有衝突的話先停下來處理（或找 Claude 協助），不要硬合
-
-### 2-2 打 tag
-
-1. 在 `master` 最新的 commit 上按右鍵 → **Create new tag**（或 **Commands → Create tag**）
+1. 在剛才的「訂版 1.0.0」commit 上按右鍵 → **Create new tag**（或 **Commands → Create tag**）
 2. Tag name：`version/1.0.0`
 3. 按 **Create tag**
 
@@ -122,7 +141,7 @@ Git 操作以 **Git Extensions** 為主；範例版本號以 `1.0.0` 表示，�
 ### 4-3 收尾
 
 - [ ] 若這次有資料庫異動：從 fuyufc-dev 重新匯出結構 `npm.cmd run db:export -- -Env default`，確認 `create_stmt.sql` 有變化就 commit
-- [ ] 切回開發分支，把 `master` 合併回來（**Commands → Merge branches** → `master`），讓開發分支跟正式版一致
+- [ ] 還要繼續使用的開發分支，各自切過去把 `master` 合併回來（**Commands → Merge branches** → `master`），讓開發分支拿到訂版 commit 和其他分支的改動；這次沒併入的分支也要做，以免下次合併時衝突變多
 - [ ] 在 `release-note.md` 最上面新增下一版的段落 `## unstaging, YYYY-MM-DD`
 
 ---

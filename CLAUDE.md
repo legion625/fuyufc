@@ -86,7 +86,7 @@ npm run fn:deploy -- -Env default   # 部署 Edge Function team-auth 到開發�
 使用者用 **Git Extensions**（圖形介面）操作 git，不熟 bash。說明 git 步驟時以 Git Extensions 的操作方式為主。
 
 1. 在開發分支上修改（例如 `dev_mh`）
-2. 合併到 `master` = 訂版，並打 tag，格式 `version/x.y.z`
+2. 訂版在 `master` 上進行：先把這次要併入的開發分支（可能不只一個）合併進來，再決定版號、改版號、commit `訂版 x.y.z`，並打 tag，格式 `version/x.y.z`。開發分支上不改版號
 3. 合併到 `release_render` 並 push → Render 自動部署
 
 完整的訂版與部署步驟見 `deployment/RELEASE-SOP.md`。

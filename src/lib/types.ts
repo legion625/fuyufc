@@ -2,7 +2,7 @@ export type CompetitionType = 'cup' | 'league' | 'friendly';
 
 export const COMPETITION_TYPE_LABELS: Record<CompetitionType, string> = {
   cup: '盃賽',
-  league: '季賽',
+  league: '聯賽',
   friendly: '友誼賽',
 };
 

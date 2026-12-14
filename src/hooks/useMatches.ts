@@ -19,6 +19,7 @@ type RawRow = {
   notes: string;
   kit: string | null;
   weather: string | null;
+  status: string;
   created_at?: string;
   match_performances: (MatchPerformance & { player: Player })[];
   pk_kicks: PkKick[];
@@ -43,7 +44,7 @@ export function useMatches(teamIds: string[]) {
     const { data, error } = await supabase
       .from('matches')
       .select(
-        'id, match_date, tournament, tournament_id, stage, location, opponent, our_score, opp_score, team_id, pk_our, pk_opp, pk_goalkeeper_id, notes, kit, weather, created_at, match_performances(id, match_id, player_id, attended, played, goals, assists, player:players(id, name, jersey_name, jersey_number)), pk_kicks(id, match_id, kick_order, side, player_id, scored), match_videos(id, match_id, url, title, created_at)'
+        'id, match_date, tournament, tournament_id, stage, location, opponent, our_score, opp_score, team_id, pk_our, pk_opp, pk_goalkeeper_id, notes, kit, weather, status, created_at, match_performances(id, match_id, player_id, attended, played, goals, assists, player:players(id, name, jersey_name, jersey_number)), pk_kicks(id, match_id, kick_order, side, player_id, scored), match_videos(id, match_id, url, title, created_at)'
       )
       .in('team_id', teamIds)
       .order('match_date', { ascending: false })
@@ -73,6 +74,7 @@ export function useMatches(teamIds: string[]) {
       notes: r.notes,
       kit: r.kit as MatchWithPerformances['kit'],
       weather: r.weather as MatchWithPerformances['weather'],
+      status: r.status as MatchWithPerformances['status'],
       created_at: r.created_at,
       performances: (r.match_performances ?? []).map((p) => ({
         id: p.id,

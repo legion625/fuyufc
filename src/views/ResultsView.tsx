@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Loader2, Trophy, Medal, Lock, Pencil, MapPin, Plus, ChevronDown, Handshake, CalendarRange } from 'lucide-react';
 import type { MatchWithPerformances, Tournament, Team, CompetitionType } from '@/lib/types';
-import { getResult, rankLabel, COMPETITION_TYPE_LABELS } from '@/lib/types';
+import { getMatchResult, rankLabel, COMPETITION_TYPE_LABELS } from '@/lib/types';
 
 const STAGE_SORT_PRIORITY: Record<number, number> = {
   2: 0,  // 決賽
@@ -95,12 +95,13 @@ export function ResultsView({
           ga: 0,
         };
       cur.matches.push(m);
+      // 得失球含比賽中的進球；勝和負只算已結束的比賽
       cur.gf += m.our_score;
       cur.ga += m.opp_score;
-      const r = getResult(m.our_score, m.opp_score, m.pk_our, m.pk_opp);
+      const r = getMatchResult(m);
       if (r === 'win') cur.wins++;
       else if (r === 'loss') cur.losses++;
-      else cur.draws++;
+      else if (r === 'draw') cur.draws++;
       byTournament.set(m.tournament_id, cur);
     }
 

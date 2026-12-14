@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Search, ChevronLeft, Swords, Filter, Sun, Cloud, CloudRain, CloudDrizzle, Shirt } from 'lucide-react';
 import type { MatchWithPerformances, Tournament, Team, KitChoice, WeatherChoice } from '@/lib/types';
-import { getResult, WEATHER_LABELS } from '@/lib/types';
+import { getMatchResult, WEATHER_LABELS } from '@/lib/types';
 import { MatchCard } from './MatchCard';
 
 type OpponentStat = {
   name: string;
   total: number;
+  /** 已結束的場次（勝率的分母；未開始、比賽中不算） */
+  finished: number;
   wins: number;
   losses: number;
   draws: number;
@@ -44,6 +46,7 @@ export function HeadToHead({
         {
           name: m.opponent,
           total: 0,
+          finished: 0,
           wins: 0,
           losses: 0,
           draws: 0,
@@ -51,10 +54,11 @@ export function HeadToHead({
         };
       cur.total += 1;
       cur.matches.push(m);
-      const r = getResult(m.our_score, m.opp_score, m.pk_our, m.pk_opp);
+      const r = getMatchResult(m);
+      if (r) cur.finished += 1;
       if (r === 'win') cur.wins += 1;
       else if (r === 'loss') cur.losses += 1;
-      else cur.draws += 1;
+      else if (r === 'draw') cur.draws += 1;
       map.set(m.opponent, cur);
     }
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
@@ -70,7 +74,7 @@ export function HeadToHead({
       setSelected(null);
       return null;
     }
-    const winRate = opp.total > 0 ? Math.round((opp.wins / opp.total) * 100) : 0;
+    const winRate = opp.finished > 0 ? Math.round((opp.wins / opp.finished) * 100) : 0;
     const sorted = [...opp.matches].sort((a, b) =>
       a.match_date < b.match_date ? 1 : -1
     );
@@ -216,7 +220,7 @@ export function HeadToHead({
         <div className="space-y-2.5">
           {searched.map((opp) => {
             const winRate =
-              opp.total > 0 ? Math.round((opp.wins / opp.total) * 100) : 0;
+              opp.finished > 0 ? Math.round((opp.wins / opp.finished) * 100) : 0;
             return (
               <button
                 key={opp.name}

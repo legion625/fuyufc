@@ -59,6 +59,7 @@ export async function updateMatch(
     stage?: number;
     kit?: string | null;
     weather?: string | null;
+    status?: string;
     notes?: string;
     performances?: Perf[];
     pkKicks?: PkKickRow[];

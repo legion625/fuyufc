@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Check, Loader2, Minus, Plus, X, Footprints, ChevronDown } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import type { Player, Tournament, Team, KitChoice, WeatherChoice } from '@/lib/types';
-import { STAGES as STAGE_LIST, stageLabel, KIT_LABELS, WEATHER_LABELS, COMPETITION_TYPE_LABELS } from '@/lib/types';
+import type { Player, Tournament, Team, KitChoice, WeatherChoice, MatchStatus } from '@/lib/types';
+import { STAGES as STAGE_LIST, stageLabel, KIT_LABELS, WEATHER_LABELS, COMPETITION_TYPE_LABELS, localToday, defaultMatchStatus } from '@/lib/types';
+import { MatchStatusPicker } from '@/components/MatchStatusPicker';
 import { Sun, Cloud, CloudRain, CloudDrizzle } from 'lucide-react';
 import { PlayerName } from '@/components/PlayerName';
 import { PkKicksEditor, pkKickDraftsToRows, computePkScoreFromDrafts } from '@/components/PkKicksEditor';
@@ -32,10 +33,36 @@ export function LogMatchModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [date, setDate] = useState(
     tournament?.start_date ?? today
   );
+  // 狀態預設依日期決定（今天之後＝未開始）；使用者自己選過之後，改日期就不再自動變動
+  const [status, setStatus] = useState<MatchStatus>(() => defaultMatchStatus(tournament?.start_date ?? today));
+  const [statusTouched, setStatusTouched] = useState(false);
+  const [statusAutoSwitched, setStatusAutoSwitched] = useState(false);
+
+  function changeDate(d: string) {
+    setDate(d);
+    if (!statusTouched) setStatus(defaultMatchStatus(d));
+  }
+
+  function changeStatus(s: MatchStatus) {
+    setStatus(s);
+    setStatusTouched(true);
+    setStatusAutoSwitched(false);
+  }
+
+  /** 改比分；「未開始」的比賽一填比分就自動切成「比賽中」 */
+  function changeScore(side: 'our' | 'opp', delta: number) {
+    const set = side === 'our' ? setOurScore : setOppScore;
+    set((v) => Math.max(0, v + delta));
+    if (delta > 0 && status === 'scheduled') {
+      setStatus('live');
+      setStatusTouched(true);
+      setStatusAutoSwitched(true);
+    }
+  }
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(teamId);
   const team = teams.find((t) => t.id === selectedTeamId);
   const [stage, setStage] = useState<number>(0);
@@ -149,6 +176,7 @@ export function LogMatchModal({
           notes: notes.trim(),
           kit,
           weather,
+          status,
           team_id: selectedTeamId,
         })
         .select()
@@ -277,7 +305,7 @@ export function LogMatchModal({
               <input
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => changeDate(e.target.value)}
                 className={inputCls}
               />
             </div>
@@ -317,6 +345,8 @@ export function LogMatchModal({
               />
             </div>
 
+            <MatchStatusPicker value={status} onChange={changeStatus} autoSwitched={statusAutoSwitched} />
+
             <div>
               <label className="block text-slate-400 text-xs mb-1.5 font-medium">
                 比分
@@ -325,16 +355,16 @@ export function LogMatchModal({
                 <ScoreBox
                   label="富譽小將"
                   value={ourScore}
-                  onDec={() => setOurScore((v) => Math.max(0, v - 1))}
-                  onInc={() => setOurScore((v) => v + 1)}
+                  onDec={() => changeScore('our', -1)}
+                  onInc={() => changeScore('our', 1)}
                   accent="emerald"
                 />
                 <span className="text-slate-500 font-bold">:</span>
                 <ScoreBox
                   label="對手"
                   value={oppScore}
-                  onDec={() => setOppScore((v) => Math.max(0, v - 1))}
-                  onInc={() => setOppScore((v) => v + 1)}
+                  onDec={() => changeScore('opp', -1)}
+                  onInc={() => changeScore('opp', 1)}
                   accent="slate"
                 />
               </div>

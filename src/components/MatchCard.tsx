@@ -19,7 +19,7 @@ import {
   Video,
 } from 'lucide-react';
 import type { MatchWithPerformances, Team, PkKick } from '@/lib/types';
-import { getResult, resultLabel, stageLabel, pkLabel, pkScoreLabel, WEATHER_LABELS } from '@/lib/types';
+import { getMatchResult, resultLabel, stageLabel, pkLabel, pkScoreLabel, WEATHER_LABELS, MATCH_STATUS_LABELS } from '@/lib/types';
 import type { WeatherChoice } from '@/lib/types';
 import { PlayerName } from '@/components/PlayerName';
 import { VideoLinksDisplay } from '@/components/VideoLinksEditor';
@@ -34,6 +34,17 @@ const resultRing: Record<string, string> = {
   win: 'ring-emerald-500/40',
   loss: 'ring-rose-500/40',
   draw: 'ring-amber-400/40',
+};
+
+// 未開始、比賽中：還沒有勝負，標籤改顯示狀態
+const statusStyles: Record<'scheduled' | 'live', string> = {
+  scheduled: 'bg-slate-600 text-slate-200',
+  live: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/50',
+};
+
+const statusRing: Record<'scheduled' | 'live', string> = {
+  scheduled: 'ring-slate-500/30',
+  live: 'ring-rose-500/40',
 };
 
 function formatDate(iso: string) {
@@ -149,7 +160,8 @@ export function MatchCard({
   const kitColor = match.kit === 'home' ? team?.home_kit_color : match.kit === 'away' ? team?.away_kit_color : null;
   const weatherIcons: Record<WeatherChoice, typeof Sun> = { sunny: Sun, cloudy: Cloud, overcast: CloudDrizzle, rainy: CloudRain };
   const [open, setOpen] = useState(false);
-  const result = getResult(match.our_score, match.opp_score, match.pk_our, match.pk_opp);
+  const result = getMatchResult(match);
+  const pendingStatus = match.status === 'scheduled' || match.status === 'live' ? match.status : null;
   const pk = pkLabel(match.our_score, match.opp_score, match.pk_our, match.pk_opp);
   const pkScore = pkScoreLabel(match.pk_our, match.pk_opp);
   const played = match.performances.filter((p) => p.played);
@@ -159,7 +171,7 @@ export function MatchCard({
   const hasVideos = (match.videos ?? []).length > 0;
 
   return (
-    <div className={`rounded-2xl bg-slate-800/60 border border-slate-700/60 ring-1 ${resultRing[result]} overflow-hidden transition-all`}>
+    <div className={`rounded-2xl bg-slate-800/60 border border-slate-700/60 ring-1 ${result ? resultRing[result] : statusRing[pendingStatus ?? 'scheduled']} overflow-hidden transition-all`}>
       <button onClick={() => setOpen((v) => !v)} className="w-full text-left p-4">
         {/* Row 1: date | stage + result */}
         <div className="flex items-center justify-between gap-2">
@@ -171,9 +183,16 @@ export function MatchCard({
             <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-semibold ${match.stage === 0 ? 'bg-slate-600/40 text-slate-400' : 'bg-amber-400/15 text-amber-400 ring-1 ring-amber-400/30'}`}>
               {stageLabel(match.stage)}
             </span>
-            <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${resultStyles[result]}`}>
-              {resultLabel(result)}{pk && `（${pkScore} ${pk}）`}
-            </span>
+            {result ? (
+              <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${resultStyles[result]}`}>
+                {resultLabel(result)}{pk && `（${pkScore} ${pk}）`}
+              </span>
+            ) : (
+              <span className={`text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1 ${statusStyles[pendingStatus ?? 'scheduled']}`}>
+                {pendingStatus === 'live' && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />}
+                {MATCH_STATUS_LABELS[pendingStatus ?? 'scheduled']}
+              </span>
+            )}
           </div>
         </div>
 
@@ -182,11 +201,15 @@ export function MatchCard({
           <div className="flex-1 min-w-0 text-right">
             <span className="text-slate-100 text-base font-semibold truncate block">{teamName ?? '我方'}</span>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <span className={`text-2xl font-bold tabular-nums ${result === 'win' ? 'text-emerald-400' : 'text-white'}`}>{match.our_score}</span>
-            <span className="text-slate-500 text-sm px-0.5">:</span>
-            <span className={`text-2xl font-bold tabular-nums ${result === 'loss' ? 'text-rose-400' : 'text-slate-300'}`}>{match.opp_score}</span>
-          </div>
+          {pendingStatus === 'scheduled' ? (
+            <div className="shrink-0 px-2 text-slate-500 text-lg font-bold">vs</div>
+          ) : (
+            <div className="flex items-center gap-1 shrink-0">
+              <span className={`text-2xl font-bold tabular-nums ${result === 'win' ? 'text-emerald-400' : 'text-white'}`}>{match.our_score}</span>
+              <span className="text-slate-500 text-sm px-0.5">:</span>
+              <span className={`text-2xl font-bold tabular-nums ${result === 'loss' ? 'text-rose-400' : 'text-slate-300'}`}>{match.opp_score}</span>
+            </div>
+          )}
           <div className="flex-1 min-w-0">
             <span className="text-slate-200 text-base font-medium truncate block">{match.opponent}</span>
           </div>

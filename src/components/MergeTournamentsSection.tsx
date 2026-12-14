@@ -194,10 +194,14 @@ export function MergeTournamentsSection({
             </div>
           ) : (
             <ul className="space-y-1">
-              <li>
-                「{source.name}」有 {usage.source.matches} 場比賽、
-                {usage.source.attendancePlayerIds.length} 筆出席，將移到「{target.name}」
-              </li>
+              {usage.source.matches === 0 && usage.source.attendancePlayerIds.length === 0 ? (
+                <li>「{source.name}」沒有比賽與出席，合併後只會刪除它</li>
+              ) : (
+                <li>
+                  「{source.name}」有 {usage.source.matches} 場比賽、
+                  {usage.source.attendancePlayerIds.length} 筆出席，將移到「{target.name}」
+                </li>
+              )}
               {usage.source.matches > 0 && (
                 <li>
                   這些比賽的賽事名稱、地點會改成「{target.name}」

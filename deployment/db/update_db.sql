@@ -325,7 +325,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FU
 
 
 -- ============================================================
--- 1.2.0 -> unstaging
+-- 1.2.0 -> 1.3.0
 -- 比賽狀態：matches.status
 --   scheduled 未開始、live 比賽中、finished 已結束
 --   只有 finished 的比賽才顯示勝／和／負、計入勝和負統計（判斷在前端）

@@ -97,10 +97,14 @@ export function HeadToHead({
           <div className="flex items-end gap-3 mb-4">
             <div>
               <div className="text-slate-400 text-[11px]">總勝率</div>
-              <div className="text-3xl font-bold text-emerald-400 tabular-nums">
-                {winRate}
-                <span className="text-lg">%</span>
-              </div>
+              {opp.finished > 0 ? (
+                <div className="text-3xl font-bold text-emerald-400 tabular-nums">
+                  {winRate}
+                  <span className="text-lg">%</span>
+                </div>
+              ) : (
+                <div className="text-3xl font-bold text-slate-500">—</div>
+              )}
             </div>
             <div className="flex-1 flex gap-2 text-center">
               <div className="flex-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 py-2">
@@ -124,7 +128,8 @@ export function HeadToHead({
             </div>
           </div>
           <div className="text-slate-400 text-xs">
-            累計 {opp.total} 場對戰
+            {opp.finished > 0 ? `累計 ${opp.finished} 場對戰` : '尚未完賽'}
+            {opp.total > opp.finished && `（另有 ${opp.total - opp.finished} 場未結束）`}
           </div>
         </div>
 
@@ -233,7 +238,8 @@ export function HeadToHead({
                       {opp.name}
                     </div>
                     <div className="text-slate-400 text-xs mt-0.5">
-                      對戰 {opp.total} 場 · 勝率 {winRate}%
+                      {opp.finished > 0 ? `對戰 ${opp.finished} 場 · 勝率 ${winRate}%` : '尚未完賽'}
+                      {opp.total > opp.finished && ` · ${opp.total - opp.finished} 場未結束`}
                     </div>
                   </div>
                   <div className="flex gap-1.5 shrink-0">

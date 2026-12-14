@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Check, Loader2, Minus, Plus, X, Footprints, Sun, Cloud, CloudRain, CloudDrizzle, ChevronDown } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { updateMatch } from '@/lib/teamAuth';
-import type { MatchWithPerformances, Player, Tournament, Team, KitChoice, WeatherChoice, PkKick } from '@/lib/types';
+import type { MatchWithPerformances, Player, Tournament, Team, KitChoice, WeatherChoice, PkKick, MatchStatus } from '@/lib/types';
 import { STAGES as STAGE_LIST, stageLabel, KIT_LABELS, WEATHER_LABELS } from '@/lib/types';
+import { MatchStatusPicker } from '@/components/MatchStatusPicker';
 import { PkKicksEditor, pkKickDraftsToRows, computePkScoreFromDrafts } from '@/components/PkKicksEditor';
 import type { PkKickDraft } from '@/components/PkKicksEditor';
 import { VideoLinksEditor } from '@/components/VideoLinksEditor';
@@ -54,6 +55,23 @@ export function EditMatchModal({
   const [oppScore, setOppScore] = useState(match.opp_score);
   const [pkOur, setPkOur] = useState<number | null>(match.pk_our);
   const [pkOpp, setPkOpp] = useState<number | null>(match.pk_opp);
+  const [status, setStatus] = useState<MatchStatus>(match.status ?? 'finished');
+  const [statusAutoSwitched, setStatusAutoSwitched] = useState(false);
+
+  /** 改比分；「未開始」的比賽一填比分就自動切成「比賽中」 */
+  function changeScore(side: 'our' | 'opp', delta: number) {
+    const set = side === 'our' ? setOurScore : setOppScore;
+    set((v) => Math.max(0, v + delta));
+    if (delta > 0 && status === 'scheduled') {
+      setStatus('live');
+      setStatusAutoSwitched(true);
+    }
+  }
+
+  function changeStatus(s: MatchStatus) {
+    setStatus(s);
+    setStatusAutoSwitched(false);
+  }
 
   const initialKicks = pkKicksToDrafts(match.pk_kicks ?? []);
   const [showPkDetail, setShowPkDetail] = useState(initialKicks.length > 0);
@@ -171,6 +189,7 @@ export function EditMatchModal({
         stage,
         kit,
         weather,
+        status,
         notes: notes.trim(),
         performances: perfRows,
         pkKicks: isPk && showPkDetail
@@ -242,12 +261,14 @@ export function EditMatchModal({
               <input value={opponent} onChange={(e) => setOpponent(e.target.value)} className={inputCls} />
             </div>
 
+            <MatchStatusPicker value={status} onChange={changeStatus} autoSwitched={statusAutoSwitched} />
+
             <div>
               <label className="block text-slate-400 text-xs mb-1.5 font-medium">比分</label>
               <div className="flex items-center gap-3">
-                <ScoreBox label="富譽小將" value={ourScore} onDec={() => setOurScore((v) => Math.max(0, v - 1))} onInc={() => setOurScore((v) => v + 1)} accent="emerald" />
+                <ScoreBox label="富譽小將" value={ourScore} onDec={() => changeScore('our', -1)} onInc={() => changeScore('our', 1)} accent="emerald" />
                 <span className="text-slate-500 font-bold">:</span>
-                <ScoreBox label="對手" value={oppScore} onDec={() => setOppScore((v) => Math.max(0, v - 1))} onInc={() => setOppScore((v) => v + 1)} accent="slate" />
+                <ScoreBox label="對手" value={oppScore} onDec={() => changeScore('opp', -1)} onInc={() => changeScore('opp', 1)} accent="slate" />
               </div>
               {ourScore === oppScore && (
                 <div className="mt-3">

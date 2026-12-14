@@ -90,6 +90,18 @@ FROM (VALUES
    '00000000-0000-0000-0000-000000000202', 0, NULL, NULL, '', NULL, NULL)
 ) AS v(id, d, tn, loc, opp, os, ps, tid, stage, pko, pkp, notes, kit, weather);
 
+-- 比賽狀態（測試「未開始」「比賽中」用）：上面的比賽都是預設的 finished（已結束）
+--   306 比賽中：比分 1:1，不顯示勝／和／負、不計入勝和負，但進球計入排行
+--   307 未開始：比分 0:0，畫面不顯示比分
+INSERT INTO matches (id, match_date, tournament, location, opponent, our_score, opp_score,
+                     team_id, tournament_id, stage, status)
+SELECT v.id::uuid, v.d::date, '測試秋冬聯賽', '測試田徑場', v.opp, v.os, v.ps,
+       (SELECT id FROM teams WHERE slug = 'u8'), '00000000-0000-0000-0000-000000000202'::uuid, 0, v.status
+FROM (VALUES
+  ('00000000-0000-0000-0000-000000000306', '2026-12-13', '火焰少年', 1, 1, 'live'),
+  ('00000000-0000-0000-0000-000000000307', '2026-12-20', '綠洲 FC',  0, 0, 'scheduled')
+) AS v(id, d, opp, os, ps, status);
+
 -- 個人表現
 INSERT INTO match_performances (match_id, player_id, attended, played, goals, assists) VALUES
   ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000101', true, true, 2, 0),
@@ -103,7 +115,8 @@ INSERT INTO match_performances (match_id, player_id, attended, played, goals, as
   ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000102', true, true, 1, 0),
   ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000103', true, true, 0, 0),
   ('00000000-0000-0000-0000-000000000304', '00000000-0000-0000-0000-000000000105', true, true, 2, 1),
-  ('00000000-0000-0000-0000-000000000304', '00000000-0000-0000-0000-000000000106', true, true, 2, 0);
+  ('00000000-0000-0000-0000-000000000304', '00000000-0000-0000-0000-000000000106', true, true, 2, 0),
+  ('00000000-0000-0000-0000-000000000306', '00000000-0000-0000-0000-000000000105', true, true, 1, 0);
 
 -- PK 紀錄（季軍賽）
 UPDATE matches SET pk_goalkeeper_id = '00000000-0000-0000-0000-000000000103'

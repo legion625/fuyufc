@@ -32,6 +32,8 @@ type TournamentAtt = {
   attended: boolean;
 };
 
+const MATCH_STATUSES = ["scheduled", "live", "finished"];
+
 type Body = {
   action:
     | "delete-match"
@@ -66,6 +68,7 @@ type Body = {
   notes?: string;
   kit?: string | null;
   weather?: string | null;
+  status?: string;
   performances?: Perf[];
   pkKicks?: PkKickRow[];
   videos?: VideoRow[];
@@ -127,10 +130,12 @@ Deno.serve(async (req: Request) => {
       const {
         matchId, matchDate, opponent, ourScore, oppScore,
         pkOur, pkOpp, pkGoalkeeperId,
-        stage, notes, kit, weather,
+        stage, notes, kit, weather, status,
         performances, pkKicks, videos,
       } = body;
       if (!matchId) return json({ ok: false, error: "缺少 matchId" }, 400);
+      if (status !== undefined && !MATCH_STATUSES.includes(status))
+        return json({ ok: false, error: "比賽狀態不正確" }, 400);
       const { data: match, error: mErr } = await supabase
         .from("matches").select("tournament_id").eq("id", matchId).maybeSingle();
       if (mErr || !match) return json({ ok: false, error: "找不到比賽" }, 404);
@@ -151,6 +156,7 @@ Deno.serve(async (req: Request) => {
       if (kit !== undefined) update.kit = kit;
       if (weather !== undefined) update.weather = weather;
       if (notes !== undefined) update.notes = notes;
+      if (status !== undefined) update.status = status;
 
       if (Object.keys(update).length > 0) {
         const { error: uErr } = await supabase.from("matches").update(update).eq("id", matchId);

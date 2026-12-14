@@ -146,8 +146,39 @@ export type Match = {
   notes: string;
   kit: KitChoice | null;
   weather: WeatherChoice | null;
+  status: MatchStatus;
   created_at?: string;
 };
+
+/** 比賽狀態：只有 finished（已結束）才判斷勝／和／負 */
+export type MatchStatus = 'scheduled' | 'live' | 'finished';
+
+export const MATCH_STATUSES: MatchStatus[] = ['scheduled', 'live', 'finished'];
+
+export const MATCH_STATUS_LABELS: Record<MatchStatus, string> = {
+  scheduled: '未開始',
+  live: '比賽中',
+  finished: '已結束',
+};
+
+/** 今天的日期（YYYY-MM-DD，使用者所在時區；toISOString 是 UTC，台灣早上 8 點前會差一天） */
+export function localToday(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** 新增比賽時的預設狀態：日期在今天之後為「未開始」，否則為「已結束」 */
+export function defaultMatchStatus(matchDate: string): MatchStatus {
+  return matchDate > localToday() ? 'scheduled' : 'finished';
+}
+
+/** 已結束才回傳勝／和／負，未開始、比賽中回傳 null */
+export function getMatchResult(m: Pick<Match, 'status' | 'our_score' | 'opp_score' | 'pk_our' | 'pk_opp'>): MatchResult | null {
+  if (m.status !== 'finished') return null;
+  return getResult(m.our_score, m.opp_score, m.pk_our, m.pk_opp);
+}
 
 export type MatchPerformance = {
   id: string;

@@ -321,3 +321,21 @@ GRANT  EXECUTE ON FUNCTION public.merge_tournaments(uuid, uuid, text)           
 
 -- 6. 之後新建的函式預設不給 anon／authenticated 執行（要開放給前端時再個別 GRANT）
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+
+
+
+-- ============================================================
+-- 1.2.0 -> unstaging
+-- 比賽狀態：matches.status
+--   scheduled 未開始、live 比賽中、finished 已結束
+--   只有 finished 的比賽才顯示勝／和／負、計入勝和負統計（判斷在前端）
+--   既有比賽全部視為 finished；預設值也是 finished，舊版前端新增的比賽不受影響
+--   新增：前端直接 INSERT（RLS 沿用 anon_insert_matches，不需調整）
+--   修改：經 Edge Function team-auth 的 update-match（需重新部署）
+-- ============================================================
+ALTER TABLE public.matches
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'finished';
+
+ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_status_check;
+ALTER TABLE public.matches
+  ADD CONSTRAINT matches_status_check CHECK (status IN ('scheduled', 'live', 'finished'));

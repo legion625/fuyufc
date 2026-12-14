@@ -399,7 +399,9 @@ CREATE TABLE public.matches (
     notes text DEFAULT ''::text,
     kit text,
     weather text,
-    pk_goalkeeper_id uuid
+    pk_goalkeeper_id uuid,
+    status text DEFAULT 'finished'::text NOT NULL,
+    CONSTRAINT matches_status_check CHECK ((status = ANY (ARRAY['scheduled'::text, 'live'::text, 'finished'::text])))
 );
 
 
